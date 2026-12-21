@@ -1,0 +1,10 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"type": "library", "name": "requests", "version": "2.32.3", "purl": "pkg:pypi/requests@2.32.3",
+     "licenses": [{"license": {"id": "Apache-2.0"}}]},
+    {"type": "library", "name": "urllib3", "version": "2.2.1", "purl": "pkg:pypi/urllib3@2.2.1"},
+    {"type": "library", "name": "cryptography", "version": "42.0.5", "purl": "pkg:pypi/cryptography@42.0.5"}
+  ]
+}

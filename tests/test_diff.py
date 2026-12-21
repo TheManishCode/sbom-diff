@@ -1,0 +1,77 @@
+"""The diff is the product: three lists and the direction of each change."""
+
+from pathlib import Path
+
+import pytest
+
+from sbomdiff.diff import diff_sboms
+from sbomdiff.model import load_sbom, parse_sbom
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _document(*components: dict[str, str]) -> dict:
+    return {"specVersion": "1.5", "components": list(components)}
+
+
+def test_a_component_added_is_reported_as_added():
+    before = parse_sbom(_document())
+    after = parse_sbom(_document({"name": "requests", "version": "2.31.0", "purl": "pkg:pypi/requests@2.31.0"}))
+    diff = diff_sboms(before, after)
+    assert [item.name for item in diff.added] == ["requests"]
+    assert not diff.removed and not diff.changed
+
+
+def test_an_upgrade_and_a_downgrade_are_told_apart():
+    before = parse_sbom(
+        _document(
+            {"name": "urllib3", "version": "2.0.7", "purl": "pkg:pypi/urllib3@2.0.7"},
+            {"name": "flask", "version": "3.0.0", "purl": "pkg:pypi/flask@3.0.0"},
+        )
+    )
+    after = parse_sbom(
+        _document(
+            {"name": "urllib3", "version": "2.2.1", "purl": "pkg:pypi/urllib3@2.2.1"},
+            {"name": "flask", "version": "2.3.3", "purl": "pkg:pypi/flask@2.3.3"},
+        )
+    )
+    diff = diff_sboms(before, after)
+    orderings = {change.name: change.ordering for change in diff.changed}
+    assert orderings == {"urllib3": "upgrade", "flask": "downgrade"}
+    assert [change.name for change in diff.downgrades] == ["flask"]
+    assert diff.summary() == "0 added, 0 removed, 2 changed (1 downgraded)"
+
+
+def test_identical_documents_produce_an_empty_diff():
+    document = _document({"name": "requests", "version": "2.31.0", "purl": "pkg:pypi/requests@2.31.0"})
+    assert diff_sboms(parse_sbom(document), parse_sbom(document)).is_empty
+
+
+def test_a_component_with_no_version_is_refused_because_its_change_could_not_be_seen():
+    with pytest.raises(ValueError, match="no version"):
+        parse_sbom(_document({"name": "requests", "purl": "pkg:pypi/requests"}))
+
+
+def test_the_same_package_at_two_versions_is_refused():
+    with pytest.raises(ValueError, match="twice"):
+        parse_sbom(
+            _document(
+                {"name": "requests", "version": "2.31.0", "purl": "pkg:pypi/requests@2.31.0"},
+                {"name": "requests", "version": "2.32.0", "purl": "pkg:pypi/requests@2.31.0"},
+            )
+        )
+
+
+def test_a_document_that_is_not_cyclonedx_is_refused():
+    with pytest.raises(ValueError, match="specVersion"):
+        parse_sbom({"components": []})
+
+
+def test_fixtures_load_and_diff_end_to_end():
+    before = load_sbom(FIXTURES / "before.json")
+    after = load_sbom(FIXTURES / "after.json")
+    diff = diff_sboms(before, after)
+    assert len(before) == 3 and len(after) == 3
+    assert [item.name for item in diff.added] == ["cryptography"]
+    assert [item.name for item in diff.removed] == ["pyyaml"]
+    assert diff.summary() == "1 added, 1 removed, 2 changed (0 downgraded)"
