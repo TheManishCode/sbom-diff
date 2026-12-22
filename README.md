@@ -23,6 +23,19 @@ upgrade   urllib3 2.0.7 -> 2.2.1
 A downgrade is called a downgrade, and a version pair that cannot be ordered honestly - a git sha, a date, a floating tag
 - is reported as unordered rather than given an arrow pointing the wrong way.
 
+## Using it in a build
+
+```
+python -m sbom-diff before.json after.json --fail-on-downgrade --fail-on-removal --forbid-licence GPL-3.0-only
+```
+
+Exit codes are the interface: 0 when the policy passes, 1 when it does not, 2 when an input could not be read. A tool that
+reports a policy failure with exit 0 cannot fail a build, which makes it a report nobody reads.
+
+The default policy is the one that is almost always right - nothing backwards, nothing removed, no GPL-3.0-only or
+AGPL-3.0-only arriving - and every rule can be switched off with `--no-default-policy` when a repository genuinely means
+to do something else.
+
 ## Design notes
 
 **The diff keys on package identity, not on the purl.** A purl carries its version, so indexing a bill of materials by

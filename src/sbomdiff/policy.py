@@ -1,0 +1,111 @@
+"""Turning a diff into a decision a build can act on.
+
+A report is read by a person who may not be there. A policy is read by a pipeline that is always there, so the same
+comparison can fail a build the moment a dependency goes backwards or a copyleft package arrives.
+
+The rules are small and composable rather than one configurable monolith, because the useful policies are one sentence
+each and the sentence is easier to review than the schema: no downgrades, nothing removed, at most N additions, no new
+licence from this list.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from sbomdiff.diff import Change, Diff
+
+__all__ = ["MAX_ADDED_DEFAULT", "Policy", "Violation", "default_policy"]
+
+MAX_ADDED_DEFAULT = 50
+
+
+@dataclass(frozen=True)
+class Violation:
+    """One reason the diff should stop a build."""
+
+    rule: str
+    detail: str
+
+    def __str__(self) -> str:
+        return f"{self.rule}: {self.detail}"
+
+
+class Rule(Protocol):
+    """A rule is a name and a way to say what it does not accept."""
+
+    @property
+    def name(self) -> str: ...
+
+    def check(self, diff: Diff) -> list[Violation]: ...
+
+
+@dataclass(frozen=True)
+class NoDowngrades:
+    """A version that moved backwards is almost never intended, and is worth stopping for."""
+
+    name: str = "no-downgrades"
+
+    def check(self, diff: Diff) -> list[Violation]:
+        return [Violation(self.name, f"{change.name} {change.before} -> {change.after}") for change in diff.downgrades]
+
+
+@dataclass(frozen=True)
+class NoRemovals:
+    """A dependency that disappeared may have been replaced, or may have been dropped by accident."""
+
+    name: str = "no-removals"
+
+    def check(self, diff: Diff) -> list[Violation]:
+        return [Violation(self.name, component.name) for component in diff.removed]
+
+
+@dataclass(frozen=True)
+class MaxAdded:
+    """A sudden jump in the dependency count is worth a human look before it ships."""
+
+    limit: int = MAX_ADDED_DEFAULT
+    name: str = "max-added"
+
+    def check(self, diff: Diff) -> list[Violation]:
+        if len(diff.added) <= self.limit:
+            return []
+        return [Violation(self.name, f"{len(diff.added)} added, limit is {self.limit}")]
+
+
+@dataclass(frozen=True)
+class NoNewLicences:
+    """A new licence arriving in the tree is a legal question, and the build is the right place to raise it."""
+
+    forbidden: tuple[str, ...]
+    name: str = "no-new-licences"
+
+    def check(self, diff: Diff) -> list[Violation]:
+        violations: list[Violation] = []
+        for component in diff.added:
+            if component.licence in self.forbidden:
+                violations.append(Violation(self.name, f"{component.name} is {component.licence}"))
+        return violations
+
+
+@dataclass(frozen=True)
+class Policy:
+    """A set of rules, and the answer a build needs: the violations, if any."""
+
+    rules: tuple[Rule, ...]
+
+    def evaluate(self, diff: Diff) -> list[Violation]:
+        violations: list[Violation] = []
+        for rule in self.rules:
+            violations.extend(rule.check(diff))
+        return violations
+
+
+def default_policy() -> Policy:
+    """The rules that are almost always right: nothing backwards, nothing removed, no surprise licence."""
+    return Policy(rules=(NoDowngrades(), NoRemovals(), NoNewLicences(forbidden=("GPL-3.0-only", "AGPL-3.0-only"))))
+
+
+def describe(change: Change) -> str:
+    """A one-line rendering used by the CLI."""
+    return str(change)

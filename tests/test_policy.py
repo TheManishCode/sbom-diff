@@ -1,0 +1,92 @@
+"""A policy is judged by whether it stops a build, so the exit codes are the tests that matter."""
+
+from pathlib import Path
+
+from sbomdiff.__main__ import main
+from sbomdiff.diff import diff_sboms
+from sbomdiff.model import parse_sbom
+from sbomdiff.policy import MaxAdded, NoDowngrades, NoRemovals, Policy, default_policy
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _document(*components: dict[str, str]) -> dict:
+    return {"specVersion": "1.5", "components": list(components)}
+
+
+def _diff(before: list[dict], after: list[dict]):
+    return diff_sboms(parse_sbom(_document(*before)), parse_sbom(_document(*after)))
+
+
+def test_a_downgrade_is_a_violation_and_nothing_else_is():
+    diff = _diff(
+        [{"name": "flask", "version": "3.0.0", "purl": "pkg:pypi/flask@3.0.0"}],
+        [{"name": "flask", "version": "2.3.3", "purl": "pkg:pypi/flask@2.3.3"}],
+    )
+    violations = NoDowngrades().check(diff)
+    assert [violation.rule for violation in violations] == ["no-downgrades"]
+    assert "2.3.3" in violations[0].detail
+
+
+def test_an_upgrade_is_not_a_violation():
+    diff = _diff(
+        [{"name": "flask", "version": "2.3.3", "purl": "pkg:pypi/flask@2.3.3"}],
+        [{"name": "flask", "version": "3.0.0", "purl": "pkg:pypi/flask@3.0.0"}],
+    )
+    assert NoDowngrades().check(diff) == []
+
+
+def test_a_removal_is_reported_with_the_package_name():
+    diff = _diff([{"name": "pyyaml", "version": "6.0.1", "purl": "pkg:pypi/pyyaml@6.0.1"}], [])
+    assert [violation.detail for violation in NoRemovals().check(diff)] == ["pyyaml"]
+
+
+def test_the_addition_limit_is_inclusive():
+    added = [{"name": f"p{index}", "version": "1.0.0", "purl": f"pkg:pypi/p{index}@1.0.0"} for index in range(3)]
+    diff = _diff([], added)
+    assert MaxAdded(limit=3).check(diff) == []
+    assert len(MaxAdded(limit=2).check(diff)) == 1
+
+
+def test_a_forbidden_licence_on_a_new_package_is_a_violation():
+    diff = _diff(
+        [],
+        [
+            {
+                "name": "copyleft",
+                "version": "1.0.0",
+                "purl": "pkg:pypi/copyleft@1.0.0",
+                "licenses": [{"license": {"id": "GPL-3.0-only"}}],
+            }
+        ],
+    )
+    assert [violation.detail for violation in default_policy().evaluate(diff)] == ["copyleft is GPL-3.0-only"]
+
+
+def test_the_command_exits_one_when_the_default_policy_is_violated():
+    assert main([str(FIXTURES / "before.json"), str(FIXTURES / "after.json")]) == 1
+
+
+def test_the_command_exits_zero_when_the_policy_passes():
+    # The same diff with the removal allowed and nothing else forbidden.
+    code = main(
+        [
+            str(FIXTURES / "before.json"),
+            str(FIXTURES / "after.json"),
+            "--no-default-policy",
+            "--max-added",
+            "5",
+        ]
+    )
+    assert code == 0
+
+
+def test_an_unreadable_document_exits_two_rather_than_one(tmp_path: Path):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert main([str(broken), str(FIXTURES / "after.json")]) == 2
+
+
+def test_a_policy_with_no_rules_never_fails():
+    diff = _diff([{"name": "a", "version": "2.0.0", "purl": "pkg:pypi/a@2.0.0"}], [])
+    assert Policy(rules=()).evaluate(diff) == []
