@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         help="fail if a newly added component carries this licence (repeatable)",
     )
     parser.add_argument("--no-default-policy", action="store_true", help="use only the flags given")
+    parser.add_argument("--sarif", type=Path, default=None, help="write the violations as a SARIF document here")
     args = parser.parse_args(argv)
 
     rules: list[Rule] = []
@@ -61,6 +62,14 @@ def main(argv: list[str] | None = None) -> int:
         print(str(change))
 
     violations = policy.evaluate(diff)
+    if args.sarif is not None:
+        import json
+
+        from sbomdiff.sarif import to_sarif
+
+        document = to_sarif(diff, violations, sbom_uri=str(args.after))
+        args.sarif.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {args.sarif}")
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
     return 1 if violations else 0

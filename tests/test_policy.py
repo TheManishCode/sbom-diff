@@ -90,3 +90,32 @@ def test_an_unreadable_document_exits_two_rather_than_one(tmp_path: Path):
 def test_a_policy_with_no_rules_never_fails():
     diff = _diff([{"name": "a", "version": "2.0.0", "purl": "pkg:pypi/a@2.0.0"}], [])
     assert Policy(rules=()).evaluate(diff) == []
+
+
+def test_sarif_carries_one_result_per_violation_and_one_rule_per_kind():
+    from sbomdiff.sarif import to_sarif
+
+    diff = _diff(
+        [
+            {"name": "flask", "version": "3.0.0", "purl": "pkg:pypi/flask@3.0.0"},
+            {"name": "pyyaml", "version": "6.0.1", "purl": "pkg:pypi/pyyaml@6.0.1"},
+        ],
+        [{"name": "flask", "version": "2.3.3", "purl": "pkg:pypi/flask@2.3.3"}],
+    )
+    violations = default_policy().evaluate(diff)
+    document = to_sarif(diff, violations, sbom_uri="after.json")
+    run = document["runs"][0]
+    assert document["version"] == "2.1.0"
+    assert len(run["results"]) == len(violations)
+    assert [rule["id"] for rule in run["tool"]["driver"]["rules"]] == ["no-downgrades", "no-removals"]
+    assert run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "after.json"
+    assert run["properties"]["summary"].endswith("1 downgraded)")
+
+
+def test_a_passing_policy_produces_a_sarif_document_with_no_results():
+    from sbomdiff.sarif import to_sarif
+
+    diff = _diff([], [])
+    document = to_sarif(diff, [], sbom_uri="after.json")
+    assert document["runs"][0]["results"] == []
+    assert document["runs"][0]["tool"]["driver"]["rules"] == []
