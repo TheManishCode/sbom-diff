@@ -9,7 +9,8 @@ the direction - what was added, what was removed, and what went backwards.
 ## What it does
 
 ```
-$ sbom-diff before.json after.json
+$ pip install .
+$ sbom-diff tests/fixtures/before.json tests/fixtures/after.json
 1 added, 1 removed, 2 changed (0 downgraded)
 ```
 
@@ -26,15 +27,16 @@ A downgrade is called a downgrade, and a version pair that cannot be ordered hon
 ## Using it in a build
 
 ```
-python -m sbom-diff before.json after.json --fail-on-downgrade --fail-on-removal --forbid-licence GPL-3.0-only
+sbom-diff before.json after.json --sarif results.sarif
 ```
 
-Exit codes are the interface: 0 when the policy passes, 1 when it does not, 2 when an input could not be read. A tool that
-reports a policy failure with exit 0 cannot fail a build, which makes it a report nobody reads.
+`python -m sbomdiff` is equivalent if you prefer module invocation. Exit status is `0` for a passing policy, `1` for a
+policy violation, and `2` if an input could not be read or the command was misused. The fixture example above exits `1`
+because `pyyaml` was removed.
 
-`--sarif results.sarif` writes the same violations as a SARIF 2.1.0 document, which is the format code scanning
-consumes: the violation then appears as an annotation on the pull request that introduced it, which is the only moment
-anyone can still do something cheap about it. A policy that only prints to a log is read by whoever opens the log.
+The command writes `results.sarif` before returning a policy failure. It does not upload the file or create a pull
+request annotation. If you use code scanning, configure the upload separately and let it run even when the policy step
+fails. The location in each result is the after-SBOM path passed on the command line, not a dependency's source file.
 
 The default policy is the one that is almost always right - nothing backwards, nothing removed, no GPL-3.0-only or
 AGPL-3.0-only arriving - and every rule can be switched off with `--no-default-policy` when a repository genuinely means

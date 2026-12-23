@@ -1,11 +1,6 @@
-"""SARIF, so a policy violation appears where the reviewer is already looking.
+"""Write policy violations in SARIF 2.1.0 for a separate code-scanning upload.
 
-A policy that only prints to a log is read by whoever opens the log. SARIF is the format code-scanning surfaces consume,
-so the same violation becomes an annotation on the pull request that introduced it - which is the only moment anyone can
-still do something cheap about it.
-
-The document is deliberately small: one rule per policy rule that fired, one result per violation, and the SBOM that
-carries the change as the location.
+Each result points to the after-SBOM, which is the document used for the review.
 """
 
 from __future__ import annotations
