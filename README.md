@@ -38,9 +38,9 @@ The command writes `results.sarif` before returning a policy failure. It does no
 request annotation. If you use code scanning, configure the upload separately and let it run even when the policy step
 fails. The location in each result is the after-SBOM path passed on the command line, not a dependency's source file.
 
-The default policy is the one that is almost always right - nothing backwards, nothing removed, no GPL-3.0-only or
-AGPL-3.0-only arriving - and every rule can be switched off with `--no-default-policy` when a repository genuinely means
-to do something else.
+The default policy rejects downgrades, removals and new components carrying GPL-3.0-only or AGPL-3.0-only.
+Repeat `--forbid-licence` to add licences to that list. With `--no-default-policy`, only the rules explicitly selected on
+the command line apply.
 
 ## Design notes
 

@@ -119,3 +119,29 @@ def test_a_passing_policy_produces_a_sarif_document_with_no_results():
     document = to_sarif(diff, [], sbom_uri="after.json")
     assert document["runs"][0]["results"] == []
     assert document["runs"][0]["tool"]["driver"]["rules"] == []
+
+
+def test_the_cli_adds_custom_forbidden_licences_to_defaults(tmp_path, capsys):
+    import json
+
+    before = tmp_path / "before.json"
+    before.write_text(json.dumps(_document()), encoding="utf-8")
+    after = tmp_path / "after.json"
+    components = [
+        {
+            "name": name,
+            "version": "1.0.0",
+            "purl": f"pkg:pypi/{name}@1.0.0",
+            "licenses": [{"license": {"id": licence}}],
+        }
+        for name, licence in (("default", "GPL-3.0-only"), ("custom", "SSPL-1.0"))
+    ]
+    after.write_text(json.dumps(_document(*components)), encoding="utf-8")
+    assert main([str(before), str(after), "--forbid-licence", "SSPL-1.0", "--forbid-licence", "GPL-3.0-only"]) == 1
+    complaints = capsys.readouterr().err.splitlines()
+    assert sorted(complaints) == [
+        "VIOLATION no-new-licences: custom is SSPL-1.0",
+        "VIOLATION no-new-licences: default is GPL-3.0-only",
+    ]
+    assert main([str(before), str(after), "--no-default-policy", "--forbid-licence", "SSPL-1.0"]) == 1
+    assert capsys.readouterr().err.splitlines() == ["VIOLATION no-new-licences: custom is SSPL-1.0"]

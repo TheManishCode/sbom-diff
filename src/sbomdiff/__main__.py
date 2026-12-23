@@ -34,16 +34,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sarif", type=Path, default=None, help="write the violations as a SARIF document here")
     args = parser.parse_args(argv)
 
+    forbidden = tuple(args.forbid_licence)
     rules: list[Rule] = []
-    if args.fail_on_downgrade:
-        rules.append(NoDowngrades())
-    if args.fail_on_removal:
-        rules.append(NoRemovals())
+    if args.no_default_policy:
+        if args.fail_on_downgrade:
+            rules.append(NoDowngrades())
+        if args.fail_on_removal:
+            rules.append(NoRemovals())
+        if forbidden:
+            rules.append(NoNewLicences(forbidden=forbidden))
+    else:
+        rules.extend(default_policy(extra_forbidden=forbidden).rules)
     if args.max_added is not None:
         rules.append(MaxAdded(limit=args.max_added))
-    if args.forbid_licence:
-        rules.append(NoNewLicences(forbidden=tuple(args.forbid_licence)))
-    policy = Policy(rules=tuple(rules)) if args.no_default_policy else _with_defaults(rules)
+    policy = Policy(rules=tuple(rules))
 
     try:
         before = load_sbom(args.before)
@@ -77,14 +81,6 @@ def main(argv: list[str] | None = None) -> int:
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
     return 1 if violations else 0
-
-
-def _with_defaults(rules: list[Rule]) -> Policy:
-    """The default rules plus whatever the caller added, without duplicating a rule that is already there."""
-    combined = list(default_policy().rules)
-    names = {rule.name for rule in combined}
-    combined.extend(rule for rule in rules if rule.name not in names)
-    return Policy(rules=tuple(combined))
 
 
 if __name__ == "__main__":

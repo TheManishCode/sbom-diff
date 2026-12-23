@@ -101,9 +101,10 @@ class Policy:
         return violations
 
 
-def default_policy() -> Policy:
+def default_policy(*, extra_forbidden: tuple[str, ...] = ()) -> Policy:
     """The rules that are almost always right: nothing backwards, nothing removed, no surprise licence."""
-    return Policy(rules=(NoDowngrades(), NoRemovals(), NoNewLicences(forbidden=("GPL-3.0-only", "AGPL-3.0-only"))))
+    forbidden = tuple(dict.fromkeys(("GPL-3.0-only", "AGPL-3.0-only", *extra_forbidden)))
+    return Policy(rules=(NoDowngrades(), NoRemovals(), NoNewLicences(forbidden=forbidden)))
 
 
 def describe(change: Change) -> str:
