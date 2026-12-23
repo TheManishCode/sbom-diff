@@ -31,7 +31,7 @@ sbom-diff before.json after.json --sarif results.sarif
 ```
 
 `python -m sbomdiff` is equivalent if you prefer module invocation. Exit status is `0` for a passing policy, `1` for a
-policy violation, and `2` if an input could not be read or the command was misused. The fixture example above exits `1`
+policy violation, and `2` for invalid inputs, a report that could not be written, or command misuse. The fixture example above exits `1`
 because `pyyaml` was removed.
 
 The command writes `results.sarif` before returning a policy failure. It does not upload the file or create a pull

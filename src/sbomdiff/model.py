@@ -68,6 +68,8 @@ def load_sbom(path: Path) -> Sbom:
         document = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         raise ValueError(f"{path} is not valid JSON: {error.msg} at line {error.lineno}") from error
+    if not isinstance(document, dict):
+        raise ValueError(f"{path}: JSON root must be an object")
     return parse_sbom(document, source=str(path))
 
 

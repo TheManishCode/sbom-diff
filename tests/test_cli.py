@@ -28,3 +28,19 @@ def test_the_installed_command_writes_sarif_before_exiting_on_a_violation(tmp_pa
     (result,) = document["runs"][0]["results"]
     assert result["ruleId"] == "no-removals"
     assert result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "after.json"
+
+
+def test_input_and_output_errors_return_two_without_a_traceback(tmp_path):
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    invalid = tmp_path / "array.json"
+    invalid.write_text("[]", encoding="utf-8")
+    before, after = FIXTURES / "before.json", FIXTURES / "after.json"
+    for args, message in (
+        ([str(invalid), str(after)], "root must be an object"),
+        ([str(before), str(after), "--sarif", str(tmp_path / "missing" / "report.sarif")], "cannot write SARIF"),
+    ):
+        run = subprocess.run([executable, *args], cwd=tmp_path, capture_output=True, text=True, check=False)
+        assert run.returncode == 2, run.stderr
+        assert message in run.stderr
+        assert "Traceback" not in run.stderr

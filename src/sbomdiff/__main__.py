@@ -1,6 +1,6 @@
 """The command a pipeline runs.
 
-Exit codes are the interface: 0 when the policy passes, 1 when it does not, 2 when the input could not be read. A tool
+Exit codes are the interface: 0 when the policy passes, 1 when it does not, 2 for input or output errors. A tool
 that reports a policy failure with exit 0 is a tool that cannot fail a build.
 """
 
@@ -68,7 +68,11 @@ def main(argv: list[str] | None = None) -> int:
         from sbomdiff.sarif import to_sarif
 
         document = to_sarif(diff, violations, sbom_uri=str(args.after))
-        args.sarif.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        try:
+            args.sarif.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        except OSError as error:
+            print(f"cannot write SARIF: {error}", file=sys.stderr)
+            return 2
         print(f"wrote {args.sarif}")
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
