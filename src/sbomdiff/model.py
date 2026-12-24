@@ -40,14 +40,12 @@ class Component:
         A purl carries the version, so indexing a bill of materials by purl turns every upgrade into one package removed
         and another added. The identity is what a diff has to key on.
         """
-        head, _, tail = self.purl.partition("@")
-        if not tail:
-            return self.purl
-        # A purl may carry qualifiers after a '?', which belong to the identity rather than the version.
-        qualifiers = ""
-        if "?" in tail:
-            qualifiers = "?" + tail.split("?", 1)[1]
-        return head + qualifiers
+        path_and_query, fragment_marker, subpath = self.purl.partition("#")
+        path, query_marker, qualifiers = path_and_query.partition("?")
+        marker = path.rfind("@")
+        if marker > path.rfind("/"):
+            path = path[:marker]
+        return path + query_marker + qualifiers + fragment_marker + subpath
 
     @property
     def ecosystem(self) -> str:

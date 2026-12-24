@@ -75,3 +75,23 @@ def test_fixtures_load_and_diff_end_to_end():
     assert [item.name for item in diff.added] == ["cryptography"]
     assert [item.name for item in diff.removed] == ["pyyaml"]
     assert diff.summary() == "1 added, 1 removed, 2 changed (0 downgraded)"
+
+
+def test_distinct_purl_subpaths_do_not_collapse_into_one_component():
+    one = {"name": "bundle-one", "version": "1.0.0", "purl": "pkg:generic/bundle@1.0.0#libs/one"}
+    two = {"name": "bundle-two", "version": "1.0.0", "purl": "pkg:generic/bundle@1.0.0#libs/two"}
+    before = parse_sbom(_document(one, two))
+    updated = dict(one, version="1.1.0", purl="pkg:generic/bundle@1.1.0#libs/one")
+    diff = diff_sboms(before, parse_sbom(_document(two, updated)))
+    assert len(before) == 2
+    assert not diff.added and not diff.removed
+    assert [(change.name, change.ordering) for change in diff.changed] == [("bundle-one", "upgrade")]
+
+
+def test_qualifiers_and_subpath_are_kept_when_the_purl_version_is_omitted():
+    suffix = "?qualifier=a%40b#libs/one"
+    before = parse_sbom(_document({"name": "bundle", "version": "1.0.0", "purl": "pkg:generic/bundle" + suffix}))
+    after = parse_sbom(_document({"name": "bundle", "version": "1.1.0", "purl": "pkg:generic/bundle@1.1.0" + suffix}))
+    diff = diff_sboms(before, after)
+    assert not diff.added and not diff.removed
+    assert [change.ordering for change in diff.changed] == ["upgrade"]
