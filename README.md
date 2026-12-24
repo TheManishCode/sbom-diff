@@ -40,7 +40,8 @@ fails. The location in each result is the after-SBOM path passed on the command 
 
 The default policy rejects downgrades, removals and new components carrying GPL-3.0-only or AGPL-3.0-only.
 Repeat `--forbid-licence` to add licences to that list. With `--no-default-policy`, only the rules explicitly selected on
-the command line apply.
+the command line apply. Licence bans check each individually declared licence on added components; they do not evaluate
+SPDX expressions or detect licence changes on components already present.
 
 ## Design notes
 

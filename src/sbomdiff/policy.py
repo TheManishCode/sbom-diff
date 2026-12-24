@@ -83,8 +83,9 @@ class NoNewLicences:
     def check(self, diff: Diff) -> list[Violation]:
         violations: list[Violation] = []
         for component in diff.added:
-            if component.licence in self.forbidden:
-                violations.append(Violation(self.name, f"{component.name} is {component.licence}"))
+            for licence in component.licences:
+                if licence in self.forbidden:
+                    violations.append(Violation(self.name, f"{component.name} is {licence}"))
         return violations
 
 

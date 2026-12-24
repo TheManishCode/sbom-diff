@@ -11,7 +11,7 @@ the one outcome a supply-chain review exists to prevent.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,12 @@ class Component:
     name: str
     version: str
     licence: str | None = None
+    other_licences: tuple[str, ...] = ()
+
+    @property
+    def licences(self) -> tuple[str, ...]:
+        """Every individually declared licence, with the first also available as ``licence``."""
+        return ((self.licence,) if self.licence is not None else ()) + self.other_licences
 
     @property
     def identity(self) -> str:
@@ -94,7 +100,14 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
             raise ValueError(f"{source}: component {name} has no version, so a change to it could not be detected")
         if not isinstance(purl, str) or not purl.startswith("pkg:"):
             raise ValueError(f"{source}: component {name} has no usable purl (got {purl!r})")
-        component = Component(purl=purl, name=name, version=version, licence=_licence(raw))
+        licences = _licences(raw)
+        component = Component(
+            purl=purl,
+            name=name,
+            version=version,
+            licence=licences[0] if licences else None,
+            other_licences=licences[1:],
+        )
         if component.identity in indexed:
             previous = indexed[component.identity]
             if previous.version != version:
@@ -102,22 +115,23 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
                     f"{source}: {name} appears twice with different versions ({previous.version} and {version}); "
                     "a bill of materials with two versions of one package cannot be diffed honestly"
                 )
-            continue
+            merged = tuple(dict.fromkeys(previous.licences + component.licences))
+            component = replace(previous, licence=merged[0] if merged else None, other_licences=merged[1:])
         indexed[component.identity] = component
     return Sbom(spec_version=spec_version, components=indexed)
 
 
-def _licence(raw: dict[str, Any]) -> str | None:
+def _licences(raw: dict[str, Any]) -> tuple[str, ...]:
     licences = raw.get("licenses")
-    if isinstance(licences, list):
-        for entry in licences:
-            if isinstance(entry, dict):
-                licence = entry.get("license")
-                if isinstance(licence, dict):
-                    identifier = licence.get("id")
-                    if isinstance(identifier, str):
-                        return identifier
-                    label = licence.get("name")
-                    if isinstance(label, str):
-                        return label
-    return None
+    if not isinstance(licences, list):
+        return ()
+    labels: dict[str, None] = {}
+    for entry in licences:
+        licence = entry.get("license") if isinstance(entry, dict) else None
+        if not isinstance(licence, dict):
+            continue
+        identifier = licence.get("id")
+        label = identifier if isinstance(identifier, str) and identifier else licence.get("name")
+        if isinstance(label, str) and label:
+            labels[label] = None
+    return tuple(labels)

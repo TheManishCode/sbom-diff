@@ -145,3 +145,30 @@ def test_the_cli_adds_custom_forbidden_licences_to_defaults(tmp_path, capsys):
     ]
     assert main([str(before), str(after), "--no-default-policy", "--forbid-licence", "SSPL-1.0"]) == 1
     assert capsys.readouterr().err.splitlines() == ["VIOLATION no-new-licences: custom is SSPL-1.0"]
+
+
+def test_default_policy_checks_every_individually_declared_licence():
+    package = {
+        "name": "multiple",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/multiple@1.0.0",
+        "licenses": [
+            {"license": {"id": "MIT"}},
+            {"license": {"id": "GPL-3.0-only"}},
+            {"license": {"id": "GPL-3.0-only"}},
+        ],
+    }
+    diff = _diff([], [package])
+    assert [violation.detail for violation in default_policy().evaluate(diff)] == ["multiple is GPL-3.0-only"]
+
+
+def test_repeated_component_rows_do_not_hide_a_licence():
+    package = {"name": "a", "version": "1.0.0", "purl": "pkg:pypi/a@1.0.0"}
+    rows = [
+        dict(package, licenses=[{"license": {"id": "MIT"}}]),
+        dict(package, licenses=[{"license": {"id": "AGPL-3.0-only"}}]),
+    ]
+    for ordered in (rows, rows[::-1]):
+        diff = _diff([], ordered)
+        assert len(diff.added) == 1
+        assert [violation.detail for violation in default_policy().evaluate(diff)] == ["a is AGPL-3.0-only"]
