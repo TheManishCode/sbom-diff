@@ -44,3 +44,25 @@ def test_input_and_output_errors_return_two_without_a_traceback(tmp_path):
         assert run.returncode == 2, run.stderr
         assert message in run.stderr
         assert "Traceback" not in run.stderr
+
+
+def test_sarif_cannot_overwrite_an_input_sbom(tmp_path):
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    before, after = tmp_path / "before.json", tmp_path / "after.json"
+    shutil.copyfile(FIXTURES / before.name, before)
+    shutil.copyfile(FIXTURES / after.name, after)
+    alias = tmp_path / "alias.sarif"
+    alias.hardlink_to(after)
+    for output in (before, after, alias):
+        run = subprocess.run(
+            [executable, str(before), str(after), "--sarif", str(output)],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert run.returncode == 2, run.stderr
+        assert "cannot overwrite an input SBOM" in run.stderr
+    assert before.read_bytes() == (FIXTURES / before.name).read_bytes()
+    assert after.read_bytes() == (FIXTURES / after.name).read_bytes()

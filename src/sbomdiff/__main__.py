@@ -7,12 +7,16 @@ that reports a policy failure with exit 0 is a tool that cannot fail a build.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from sbomdiff.diff import diff_sboms
 from sbomdiff.model import load_sbom
 from sbomdiff.policy import MaxAdded, NoDowngrades, NoNewLicences, NoRemovals, Policy, Rule, default_policy
+from sbomdiff.sarif import to_sarif
 
 __all__ = ["main"]
 
@@ -67,13 +71,9 @@ def main(argv: list[str] | None = None) -> int:
 
     violations = policy.evaluate(diff)
     if args.sarif is not None:
-        import json
-
-        from sbomdiff.sarif import to_sarif
-
         document = to_sarif(diff, violations, sbom_uri=str(args.after))
         try:
-            args.sarif.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+            _write_report(args.sarif, json.dumps(document, indent=2) + "\n", (args.before, args.after))
         except OSError as error:
             print(f"cannot write SARIF: {error}", file=sys.stderr)
             return 2
@@ -81,6 +81,23 @@ def main(argv: list[str] | None = None) -> int:
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
     return 1 if violations else 0
+
+
+def _write_report(destination: Path, text: str, inputs: tuple[Path, Path]) -> None:
+    for source in inputs:
+        try:
+            if destination.samefile(source):
+                raise OSError("the report cannot overwrite an input SBOM")
+        except FileNotFoundError:
+            pass  # The report does not have to exist yet.
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=destination.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            handle.write(text)
+            handle.close()
+            os.replace(temporary, destination)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
