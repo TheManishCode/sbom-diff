@@ -11,6 +11,7 @@ the one outcome a supply-chain review exists to prevent.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -86,14 +87,12 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
     if not isinstance(components, list):
         raise ValueError(f"{source}: no components array")
     indexed: dict[str, Component] = {}
-    for position, raw in enumerate(components):
-        if not isinstance(raw, dict):
-            raise ValueError(f"{source}: component {position} is not an object")
+    for position, raw in _walk_components(components, source=source):
         purl = raw.get("purl")
         name = raw.get("name")
         version = raw.get("version")
         if not isinstance(name, str) or not name:
-            raise ValueError(f"{source}: component {position} has no name")
+            raise ValueError(f"{source}: {position} has no name")
         if not isinstance(version, str) or not version:
             raise ValueError(f"{source}: component {name} has no version, so a change to it could not be detected")
         if not isinstance(purl, str) or not purl.startswith("pkg:"):
@@ -117,6 +116,23 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
             component = replace(previous, licence=merged[0] if merged else None, other_licences=merged[1:])
         indexed[component.identity] = component
     return Sbom(spec_version=spec_version, components=indexed)
+
+
+def _walk_components(rows: list[object], *, source: str) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Walk the explicit component inventory in document order, keeping paths for errors."""
+    pending = [(f"components[{index}]", rows[index]) for index in reversed(range(len(rows)))]
+    while pending:
+        position, raw = pending.pop()
+        if not isinstance(raw, dict):
+            raise ValueError(f"{source}: {position} is not an object")
+        yield position, raw
+        if "components" not in raw:
+            continue
+        children = raw["components"]
+        path = f"{position}.components"
+        if not isinstance(children, list):
+            raise ValueError(f"{source}: {path} must be an array")
+        pending.extend((f"{path}[{index}]", children[index]) for index in reversed(range(len(children))))
 
 
 def _licences(raw: dict[str, Any]) -> tuple[str, ...]:

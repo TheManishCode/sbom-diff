@@ -47,7 +47,8 @@ SPDX expressions or detect licence changes on components already present.
 
 **The diff keys on package identity, not on the purl.** A purl carries its version, so indexing a bill of materials by
 purl turns every upgrade into one package removed and another added. Identity strips only the version and retains
-qualifiers and subpaths as written; it does not canonicalize package URLs. That is the bug this repository found in itself: the
+qualifiers and subpaths as written; it does not canonicalize package URLs. The diff includes nested entries under the
+root `components` inventory. It does not resolve the separate dependency graph or compare the metadata component. That is the bug this repository found in itself: the
 first version reported two changed packages as four additions and removals, and the test that caught it is the one that
 asserts an upgrade and a downgrade are told apart.
 

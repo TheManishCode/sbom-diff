@@ -95,3 +95,20 @@ def test_qualifiers_and_subpath_are_kept_when_the_purl_version_is_omitted():
     diff = diff_sboms(before, after)
     assert not diff.added and not diff.removed
     assert [change.ordering for change in diff.changed] == ["upgrade"]
+
+
+def test_nested_inventory_components_are_included_in_the_diff():
+    child = {"purl": "pkg:pypi/child@1.0.0", "name": "child", "version": "1.0.0"}
+    parent = {"purl": "pkg:generic/parent@1.0.0", "name": "parent", "version": "1.0.0", "components": [child]}
+    sibling = {"purl": "pkg:pypi/sibling@1.0.0", "name": "sibling", "version": "1.0.0"}
+    after = dict(parent, components=[dict(child, purl="pkg:pypi/child@2.0.0", version="2.0.0"), sibling])
+    diff = diff_sboms(parse_sbom(_document(parent)), parse_sbom(_document(after)))
+    assert [component.name for component in diff.added] == ["sibling"]
+    assert [(change.name, change.ordering) for change in diff.changed] == [("child", "upgrade")]
+    assert not diff.removed
+
+
+def test_a_malformed_nested_components_field_reports_its_location():
+    bad = {"purl": "pkg:generic/parent@1.0.0", "name": "parent", "version": "1.0.0", "components": {}}
+    with pytest.raises(ValueError, match=r"components\[0\]\.components must be an array"):
+        parse_sbom(_document(bad))
