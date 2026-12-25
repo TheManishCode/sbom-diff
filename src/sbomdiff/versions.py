@@ -1,58 +1,54 @@
-"""Comparing versions the way the ecosystem does, and saying so when it cannot.
-
-A supply-chain diff that reports "changed" without saying "upgraded" or "downgraded" leaves the reviewer to do the part
-that matters. But versions are not one format: semver has three parts and prereleases, Python has epochs and post
-releases, and an image tag is whatever the publisher typed.
-
-So this module compares what it can and returns "unknown ordering" for the rest, which the report prints as exactly that
-rather than guessing an arrow in the wrong direction.
-"""
+"""Order dotted versions with SemVer-style precedence; unfamiliar formats stay unordered."""
 
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 __all__ = ["Ordering", "compare"]
 
-_SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+](.*))?$")
-_LOOSE = re.compile(r"^v?(\d+(?:\.\d+)+)(?:[-+](.*))?$")
+_IDENTIFIER = r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"
+_DOTTED = re.compile(rf"v?([0-9]+(?:\.[0-9]+)+)(?:-({_IDENTIFIER}))?(?:\+{_IDENTIFIER})?")
 
-Ordering = str  # one of "upgrade", "downgrade", "unknown"
+Ordering = Literal["upgrade", "downgrade", "unknown"]
+_Prerelease = tuple[tuple[int, int, str], ...]
 
 
-def _numeric_parts(version: str) -> tuple[list[int], str] | None:
-    match = _SEMVER.match(version) or _LOOSE.match(version)
+def _parts(version: str) -> tuple[list[int], _Prerelease] | None:
+    match = _DOTTED.fullmatch(version)
     if match is None:
         return None
-    groups = match.groups()
-    if len(groups) == 4:
-        parts = [groups[0], groups[1], groups[2]]
-        suffix = groups[3]
-    else:
-        parts = groups[0].split(".")
-        suffix = groups[1]
-    return [int(part) for part in parts], suffix or ""
+    base, prerelease = match.groups()
+    try:
+        numbers = [int(part) for part in base.split(".")]
+        identifiers = (
+            tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in prerelease.split("."))
+            if prerelease
+            else ()
+        )
+    except ValueError:
+        return None  # Oversized numeric inputs are not comparable.
+    return numbers, identifiers
 
 
 def compare(old: str, new: str) -> Ordering:
-    """Whether ``new`` is an upgrade, a downgrade, or not comparable to ``old``."""
+    """Return a change in precedence, or ``unknown`` for ties and non-dotted versions."""
     if old == new:
         return "unknown"
-    left, right = _numeric_parts(old), _numeric_parts(new)
+    left, right = _parts(old), _parts(new)
     if left is None or right is None:
         return "unknown"
-    left_numbers, left_suffix = left
-    right_numbers, right_suffix = right
+    left_numbers, left_pre = left
+    right_numbers, right_pre = right
     width = max(len(left_numbers), len(right_numbers))
     left_numbers += [0] * (width - len(left_numbers))
     right_numbers += [0] * (width - len(right_numbers))
     if left_numbers != right_numbers:
         return "upgrade" if right_numbers > left_numbers else "downgrade"
-    # Same numbers: a prerelease is older than the release it precedes, so 2.0.0-rc1 -> 2.0.0 is an upgrade.
-    if left_suffix == right_suffix:
+    if left_pre == right_pre:
         return "unknown"
-    if not left_suffix:
+    if not left_pre:
         return "downgrade"
-    if not right_suffix:
+    if not right_pre:
         return "upgrade"
-    return "upgrade" if right_suffix > left_suffix else "downgrade"
+    return "upgrade" if right_pre > left_pre else "downgrade"

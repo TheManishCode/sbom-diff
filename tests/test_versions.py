@@ -31,3 +31,19 @@ def test_a_prerelease_is_older_than_its_release():
 
 def test_a_tag_that_is_not_a_version_is_reported_as_unordered_rather_than_guessed():
     assert compare("sha-abc123", "sha-def456") == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("1.2.3", "1.2.3+build.2", "unknown"),
+        ("1.2.3+build.2", "1.2.3+build.1", "unknown"),
+        ("1.2.3-rc.2", "1.2.3-rc.10", "upgrade"),
+        ("1.2.3-rc.10", "1.2.3-rc.2", "downgrade"),
+        ("1.2.3-alpha.9", "1.2.3-alpha.beta", "upgrade"),
+        ("1.2.3-rc.1+build.7", "1.2.3+build.1", "upgrade"),
+        ("1.2.3-rc.1", "1.2.3-rc.1.0", "upgrade"),
+    ],
+)
+def test_build_metadata_and_prerelease_identifiers_are_not_sorted_as_one_string(old, new, expected):
+    assert compare(old, new) == expected

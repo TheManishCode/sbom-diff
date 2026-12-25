@@ -21,8 +21,10 @@ upgrade   requests 2.31.0 -> 2.32.3
 upgrade   urllib3 2.0.7 -> 2.2.1
 ```
 
-A downgrade is called a downgrade, and a version pair that cannot be ordered honestly - a git sha, a date, a floating tag
-- is reported as unordered rather than given an arrow pointing the wrong way.
+Dotted versions use SemVer-style precedence: prerelease identifiers that are all digits compare numerically, and
+build metadata does not affect precedence. Versions with equal precedence, such as changes to build metadata alone,
+are reported as unordered. Other formats such as dates and floating tags are unordered too; this is not a validator
+or an ecosystem-specific resolver.
 
 ## Using it in a build
 
