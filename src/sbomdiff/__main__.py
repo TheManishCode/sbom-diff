@@ -13,9 +13,9 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from sbomdiff.diff import diff_sboms
-from sbomdiff.model import load_sbom
-from sbomdiff.policy import MaxAdded, NoDowngrades, NoNewLicences, NoRemovals, Policy, Rule, default_policy
+from sbomdiff.diff import Diff, diff_sboms
+from sbomdiff.model import Component, load_sbom
+from sbomdiff.policy import MaxAdded, NoDowngrades, NoNewLicences, NoRemovals, Policy, Rule, Violation, default_policy
 from sbomdiff.sarif import to_sarif
 
 __all__ = ["main"]
@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         help="fail if a newly added component carries this licence (repeatable)",
     )
     parser.add_argument("--no-default-policy", action="store_true", help="use only the flags given")
+    parser.add_argument("--format", choices=("text", "json"), default="text", help="write text or JSON to stdout")
     parser.add_argument("--sarif", type=Path, default=None, help="write the violations as a SARIF document here")
     args = parser.parse_args(argv)
 
@@ -61,14 +62,6 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     diff = diff_sboms(before, after)
-    print(diff.summary())
-    for component in diff.added:
-        print(f"added     {component.name} {component.version}")
-    for component in diff.removed:
-        print(f"removed   {component.name} {component.version}")
-    for change in diff.changed:
-        print(str(change))
-
     violations = policy.evaluate(diff)
     if args.sarif is not None:
         document = to_sarif(diff, violations, sbom_uri=str(args.after))
@@ -77,10 +70,57 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as error:
             print(f"cannot write SARIF: {error}", file=sys.stderr)
             return 2
-        print(f"wrote {args.sarif}")
+
+    if args.format == "json":
+        print(json.dumps(_json_report(diff, violations), indent=2))
+    else:
+        print(diff.summary())
+        for component in diff.added:
+            print(f"added     {component.name} {component.version}")
+        for component in diff.removed:
+            print(f"removed   {component.name} {component.version}")
+        for change in diff.changed:
+            print(str(change))
+        if args.sarif is not None:
+            print(f"wrote {args.sarif}")
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
     return 1 if violations else 0
+
+
+def _component_json(component: Component) -> dict[str, object]:
+    return {
+        "purl": component.purl,
+        "name": component.name,
+        "version": component.version,
+        "licences": list(component.licences),
+    }
+
+
+def _json_report(diff: Diff, violations: list[Violation]) -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "summary": {
+            "added": len(diff.added),
+            "removed": len(diff.removed),
+            "changed": len(diff.changed),
+            "downgraded": len(diff.downgrades),
+            "unordered": len(diff.unorderable),
+        },
+        "added": [_component_json(component) for component in diff.added],
+        "removed": [_component_json(component) for component in diff.removed],
+        "changed": [
+            {
+                "identity": change.purl,
+                "name": change.name,
+                "before": change.before,
+                "after": change.after,
+                "ordering": "unordered" if change.ordering == "unknown" else change.ordering,
+            }
+            for change in diff.changed
+        ],
+        "violations": [{"rule": violation.rule, "detail": violation.detail} for violation in violations],
+    }
 
 
 def _write_report(destination: Path, text: str, inputs: tuple[Path, Path]) -> None:

@@ -66,3 +66,33 @@ def test_sarif_cannot_overwrite_an_input_sbom(tmp_path):
         assert "cannot overwrite an input SBOM" in run.stderr
     assert before.read_bytes() == (FIXTURES / before.name).read_bytes()
     assert after.read_bytes() == (FIXTURES / after.name).read_bytes()
+
+
+def test_json_mode_is_machine_readable_even_when_sarif_and_policy_failure_coexist(tmp_path):
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    sarif = tmp_path / "policy.sarif"
+    run = subprocess.run(
+        [
+            executable,
+            str(FIXTURES / "before.json"),
+            str(FIXTURES / "after.json"),
+            "--format",
+            "json",
+            "--sarif",
+            str(sarif),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1, run.stderr
+    report = json.loads(run.stdout)
+    assert report["schema_version"] == 1
+    assert report["summary"] == {"added": 1, "removed": 1, "changed": 2, "downgraded": 0, "unordered": 0}
+    assert [row["name"] for row in report["added"]] == ["cryptography"]
+    assert [row["name"] for row in report["removed"]] == ["pyyaml"]
+    assert [row["ordering"] for row in report["changed"]] == ["upgrade", "upgrade"]
+    assert report["violations"] == [{"rule": "no-removals", "detail": "pyyaml"}]
+    assert json.loads(sarif.read_text(encoding="utf-8"))["version"] == "2.1.0"

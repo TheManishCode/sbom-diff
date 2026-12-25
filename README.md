@@ -34,6 +34,10 @@ sbom-diff before.json after.json --sarif results.sarif
 policy violation, and `2` for invalid inputs, a report that could not be written, or command misuse. The fixture example above exits `1`
 because `pyyaml` was removed.
 
+Use `--format json` to get one JSON document on stdout, even when policy checks fail with exit `1`. The document
+includes `schema_version: 1`, counts in `summary`, the `added`, `removed` and `changed` records, and rule IDs and details
+in `violations`. Diagnostics stay on stderr. JSON output and `--sarif` can be used together.
+
 The command writes `results.sarif` before returning a policy failure. It does not upload the file or create a pull
 request annotation. If you use code scanning, configure the upload separately and let it run even when the policy step
 fails. The location in each result is the after-SBOM path passed on the command line, not a dependency's source file.
