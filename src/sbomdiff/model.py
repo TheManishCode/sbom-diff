@@ -31,7 +31,7 @@ class Component:
 
     @property
     def licences(self) -> tuple[str, ...]:
-        """Every individually declared licence, with the first also available as ``licence``."""
+        """Every individually declared licence or SPDX expression, with the first also available as ``licence``."""
         return ((self.licence,) if self.licence is not None else ()) + self.other_licences
 
     @property
@@ -141,7 +141,15 @@ def _licences(raw: dict[str, Any]) -> tuple[str, ...]:
         return ()
     labels: dict[str, None] = {}
     for entry in licences:
-        licence = entry.get("license") if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            continue
+        expression = entry.get(
+            "expression"
+        )  # an SPDX expression such as "MIT OR GPL-3.0-only": a declaration in its own right
+        if isinstance(expression, str) and expression.strip():
+            labels[expression.strip()] = None
+            continue
+        licence = entry.get("license")
         if not isinstance(licence, dict):
             continue
         identifier = licence.get("id")

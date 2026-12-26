@@ -172,3 +172,50 @@ def test_repeated_component_rows_do_not_hide_a_licence():
         diff = _diff([], ordered)
         assert len(diff.added) == 1
         assert [violation.detail for violation in default_policy().evaluate(diff)] == ["a is AGPL-3.0-only"]
+
+
+def test_an_spdx_expression_is_read_rather_than_compared_as_one_string():
+    package = {
+        "name": "compound",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/compound@1.0.0",
+        "licenses": [{"expression": "MIT AND GPL-3.0-only"}],
+    }
+    diff = _diff([], [package])
+    assert [violation.detail for violation in default_policy().evaluate(diff)] == [
+        "compound is GPL-3.0-only (declared MIT AND GPL-3.0-only)"
+    ]
+
+
+def test_a_choice_of_licences_is_not_a_copyleft_obligation():
+    package = {
+        "name": "dual",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/dual@1.0.0",
+        "licenses": [{"expression": "MIT OR GPL-3.0-only"}],
+    }
+    assert default_policy().evaluate(_diff([], [package])) == []
+
+
+def test_every_option_being_forbidden_is_still_a_violation():
+    package = {
+        "name": "all-copyleft",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/all-copyleft@1.0.0",
+        "licenses": [{"expression": "GPL-3.0-only OR AGPL-3.0-only"}],
+    }
+    assert [violation.detail for violation in default_policy().evaluate(_diff([], [package]))] == [
+        "all-copyleft is GPL-3.0-only (declared GPL-3.0-only OR AGPL-3.0-only)"
+    ]
+
+
+def test_an_expression_and_a_plain_id_on_one_component_are_both_checked():
+    package = {
+        "name": "mixed",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/mixed@1.0.0",
+        "licenses": [{"license": {"id": "MIT"}}, {"expression": "Apache-2.0 AND GPL-3.0-only"}],
+    }
+    assert [violation.detail for violation in default_policy().evaluate(_diff([], [package]))] == [
+        "mixed is GPL-3.0-only (declared Apache-2.0 AND GPL-3.0-only)"
+    ]

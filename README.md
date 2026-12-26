@@ -47,8 +47,13 @@ fails. The location in each result is the after-SBOM path passed on the command 
 
 The default policy rejects downgrades, removals and new components carrying GPL-3.0-only or AGPL-3.0-only.
 Repeat `--forbid-licence` to add licences to that list. With `--no-default-policy`, only the rules explicitly selected on
-the command line apply. Licence bans check each individually declared licence on added components; they do not evaluate
-SPDX expressions or detect licence changes on components already present.
+the command line apply. Licence bans check each individually declared licence and SPDX expression on added components;
+they do not detect licence changes on components already present.
+
+SPDX expressions are read as written: `AND` needs every term, so one banned term is a violation, while `OR` is a choice,
+so it is only a violation when every option is banned. `X WITH Y` is still X with an exception attached, so a ban on X
+catches it. An expression the parser cannot read is treated as one opaque label and compared whole. This is a policy
+reading, not legal advice.
 
 ## Design notes
 

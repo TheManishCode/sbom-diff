@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from sbomdiff.diff import Change, Diff
+from sbomdiff.licences import forbidden_in
 
 __all__ = ["MAX_ADDED_DEFAULT", "Policy", "Violation", "default_policy"]
 
@@ -83,9 +84,14 @@ class NoNewLicences:
     def check(self, diff: Diff) -> list[Violation]:
         violations: list[Violation] = []
         for component in diff.added:
-            for licence in component.licences:
-                if licence in self.forbidden:
-                    violations.append(Violation(self.name, f"{component.name} is {licence}"))
+            for declared in component.licences:
+                matched = forbidden_in(declared, self.forbidden)
+                if matched is None:
+                    continue
+                detail = f"{component.name} is {matched}"
+                if matched != declared:
+                    detail += f" (declared {declared})"
+                violations.append(Violation(self.name, detail))
         return violations
 
 
