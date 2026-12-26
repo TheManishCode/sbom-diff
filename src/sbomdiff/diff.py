@@ -71,7 +71,7 @@ def diff_sboms(before: Sbom, after: Sbom) -> Diff:
                     name=component.name,
                     before=previous.version,
                     after=component.version,
-                    ordering=compare(previous.version, component.version),
+                    ordering=compare(previous.version, component.version, ecosystem=component.ecosystem),
                 )
             )
     for purl, component in before.components.items():

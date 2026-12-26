@@ -7,7 +7,7 @@ name = "sbom-diff"
 version = "0.1.0"
 description = "Diff two CycloneDX bills of materials and say which way every version moved"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["packaging>=24.2"]
 
 [project.scripts]
 sbom-diff = "sbomdiff.__main__:main"

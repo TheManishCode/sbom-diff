@@ -112,3 +112,22 @@ def test_a_malformed_nested_components_field_reports_its_location():
     bad = {"purl": "pkg:generic/parent@1.0.0", "name": "parent", "version": "1.0.0", "components": {}}
     with pytest.raises(ValueError, match=r"components\[0\]\.components must be an array"):
         parse_sbom(_document(bad))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "ordering"),
+    [
+        ("1.0rc2", "1.0rc10", "upgrade"),
+        ("1.0", "1.0.post1", "upgrade"),
+        ("2!1.0", "1!99.0", "downgrade"),
+        ("1.0+build.9", "1.0+build.10", "upgrade"),
+        ("1.0.0", "1.0", "unknown"),
+        ("1.0", "git-abc", "unknown"),
+    ],
+)
+def test_pypi_components_use_pep440_precedence(old, new, ordering):
+    def sbom(version):
+        return parse_sbom(_document({"name": "package", "version": version, "purl": f"pkg:pypi/package@{version}"}))
+
+    diff = diff_sboms(sbom(old), sbom(new))
+    assert [row.ordering for row in diff.changed] == [ordering]

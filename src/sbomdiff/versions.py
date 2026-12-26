@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Literal
 
+from packaging.version import Version
+
 __all__ = ["Ordering", "compare"]
 
 _IDENTIFIER = r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"
@@ -31,10 +33,18 @@ def _parts(version: str) -> tuple[list[int], _Prerelease] | None:
     return numbers, identifiers
 
 
-def compare(old: str, new: str) -> Ordering:
-    """Return a change in precedence, or ``unknown`` for ties and non-dotted versions."""
+def compare(old: str, new: str, *, ecosystem: str = "") -> Ordering:
+    """Compare PyPI versions using PEP 440; otherwise compare dotted versions."""
     if old == new:
         return "unknown"
+    if ecosystem == "pypi":
+        try:
+            old_version, new_version = Version(old), Version(new)
+        except ValueError:
+            return "unknown"
+        if new_version == old_version:
+            return "unknown"
+        return "upgrade" if new_version > old_version else "downgrade"
     left, right = _parts(old), _parts(new)
     if left is None or right is None:
         return "unknown"
