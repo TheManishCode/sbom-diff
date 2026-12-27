@@ -15,7 +15,17 @@ from tempfile import NamedTemporaryFile
 
 from sbomdiff.diff import Diff, diff_sboms
 from sbomdiff.model import Component, load_sbom
-from sbomdiff.policy import MaxAdded, NoDowngrades, NoNewLicences, NoRemovals, Policy, Rule, Violation, default_policy
+from sbomdiff.policy import (
+    LicenceChanges,
+    MaxAdded,
+    NoDowngrades,
+    NoNewLicences,
+    NoRemovals,
+    Policy,
+    Rule,
+    Violation,
+    default_policy,
+)
 from sbomdiff.sarif import to_sarif
 
 __all__ = ["main"]
@@ -33,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         help="fail if a newly added component carries this licence (repeatable)",
+    )
+    parser.add_argument(
+        "--fail-on-licence-change",
+        action="store_true",
+        help="fail if a component's declared licensing changed, even at the same version",
     )
     parser.add_argument("--no-default-policy", action="store_true", help="use only the flags given")
     parser.add_argument("--format", choices=("text", "json"), default="text", help="write text or JSON to stdout")
@@ -52,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         rules.extend(default_policy(extra_forbidden=forbidden).rules)
     if args.max_added is not None:
         rules.append(MaxAdded(limit=args.max_added))
+    if args.fail_on_licence_change:
+        rules.append(LicenceChanges())
     policy = Policy(rules=tuple(rules))
 
     try:

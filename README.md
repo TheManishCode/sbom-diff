@@ -50,6 +50,9 @@ Repeat `--forbid-licence` to add licences to that list. With `--no-default-polic
 the command line apply. Licence bans check each individually declared licence and SPDX expression on added components;
 they do not detect licence changes on components already present.
 
+Pass `--fail-on-licence-change` to make a licence change fail the build. It is off by default, because a project that
+relabels a licence on purpose would otherwise fail every build until it edits its policy.
+
 A licence can change without the version moving: a republished artifact, a corrected manifest, or a project that
 relicensed between two builds of the same release. Those show up as `licence` lines and in the JSON `licence_changed`
 records, for components present in both documents, whether or not the version also changed. Reordering the same

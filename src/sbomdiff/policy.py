@@ -16,7 +16,7 @@ from typing import Protocol
 from sbomdiff.diff import Change, Diff
 from sbomdiff.licences import forbidden_in
 
-__all__ = ["MAX_ADDED_DEFAULT", "Policy", "Violation", "default_policy"]
+__all__ = ["MAX_ADDED_DEFAULT", "LicenceChanges", "Policy", "Violation", "default_policy"]
 
 MAX_ADDED_DEFAULT = 50
 
@@ -92,6 +92,25 @@ class NoNewLicences:
                 if matched != declared:
                     detail += f" (declared {declared})"
                 violations.append(Violation(self.name, detail))
+        return violations
+
+
+@dataclass(frozen=True)
+class LicenceChanges:
+    """A build that already shipped can change its terms without moving a version, and that is a decision to review.
+
+    Opt-in, because a project that relabels a licence on purpose would otherwise fail every build until it edits the
+    policy; a reviewer who wants the gate asks for it.
+    """
+
+    name: str = "licence-changed"
+
+    def check(self, diff: Diff) -> list[Violation]:
+        violations: list[Violation] = []
+        for change in diff.licence_changed:
+            before = ", ".join(change.before) or "none"
+            after = ", ".join(change.after) or "none"
+            violations.append(Violation(self.name, f"{change.name} {change.version}: {before} -> {after}"))
         return violations
 
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from sbomdiff.__main__ import main
 from sbomdiff.diff import diff_sboms
 from sbomdiff.model import parse_sbom
-from sbomdiff.policy import MaxAdded, NoDowngrades, NoRemovals, Policy, default_policy
+from sbomdiff.policy import LicenceChanges, MaxAdded, NoDowngrades, NoRemovals, Policy, default_policy
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -219,3 +219,51 @@ def test_an_expression_and_a_plain_id_on_one_component_are_both_checked():
     assert [violation.detail for violation in default_policy().evaluate(_diff([], [package]))] == [
         "mixed is GPL-3.0-only (declared Apache-2.0 AND GPL-3.0-only)"
     ]
+
+
+def test_a_licence_change_is_not_a_violation_unless_the_rule_is_asked_for():
+    before = {"name": "a", "version": "1.0.0", "purl": "pkg:pypi/a@1.0.0", "licenses": [{"license": {"id": "MIT"}}]}
+    after = {
+        "name": "a",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/a@1.0.0",
+        "licenses": [{"license": {"id": "GPL-3.0-only"}}],
+    }
+    diff = _diff([before], [after])
+    assert default_policy().evaluate(diff) == []
+    assert [violation.detail for violation in LicenceChanges().check(diff)] == ["a 1.0.0: MIT -> GPL-3.0-only"]
+
+
+def test_the_cli_fails_on_a_licence_change_only_with_the_flag(tmp_path, capsys):
+    import json
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    before.write_text(
+        json.dumps(
+            _document(
+                {"name": "a", "version": "1.0.0", "purl": "pkg:pypi/a@1.0.0", "licenses": [{"license": {"id": "MIT"}}]}
+            )
+        ),
+        encoding="utf-8",
+    )
+    after.write_text(
+        json.dumps(
+            _document(
+                {
+                    "name": "a",
+                    "version": "1.0.0",
+                    "purl": "pkg:pypi/a@1.0.0",
+                    "licenses": [{"license": {"id": "GPL-3.0-only"}}],
+                }
+            )
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(before), str(after)]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "0 added, 0 removed, 0 changed (0 downgraded), 1 licence changed",
+        "licence   a 1.0.0 MIT -> GPL-3.0-only",
+    ]
+    assert main([str(before), str(after), "--fail-on-licence-change"]) == 1
+    assert capsys.readouterr().err.splitlines() == ["VIOLATION licence-changed: a 1.0.0: MIT -> GPL-3.0-only"]
