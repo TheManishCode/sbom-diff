@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Component", "Sbom", "load_sbom", "parse_sbom"]
+__all__ = ["Component", "Sbom", "Subject", "load_sbom", "parse_sbom"]
 
 
 @dataclass(frozen=True)
@@ -57,11 +57,23 @@ class Component:
 
 
 @dataclass(frozen=True)
+class Subject:
+    """The component the document is about: the application these components were built into."""
+
+    name: str
+    version: str | None = None
+
+    def __str__(self) -> str:
+        return self.name if self.version is None else f"{self.name} {self.version}"
+
+
+@dataclass(frozen=True)
 class Sbom:
-    """A parsed document: its spec version and the components it declares."""
+    """A parsed document: its spec version, what it describes, and the components it declares."""
 
     spec_version: str
     components: dict[str, Component]
+    subject: Subject | None = None
 
     def __len__(self) -> int:
         return len(self.components)
@@ -115,7 +127,7 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
             merged = tuple(dict.fromkeys(previous.licences + component.licences))
             component = replace(previous, licence=merged[0] if merged else None, other_licences=merged[1:])
         indexed[component.identity] = component
-    return Sbom(spec_version=spec_version, components=indexed)
+    return Sbom(spec_version=spec_version, components=indexed, subject=_subject(document.get("metadata")))
 
 
 def _walk_components(rows: list[object], *, source: str) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -157,3 +169,18 @@ def _licences(raw: dict[str, Any]) -> tuple[str, ...]:
         if isinstance(label, str) and label:
             labels[label] = None
     return tuple(labels)
+
+
+def _subject(metadata: object) -> Subject | None:
+    """The document's own component, when it names one. Absent or nameless metadata is not an error: older documents
+    and some generators leave it out, and the component inventory is still worth diffing."""
+    if not isinstance(metadata, dict):
+        return None
+    component = metadata.get("component")
+    if not isinstance(component, dict):
+        return None
+    name = component.get("name")
+    if not isinstance(name, str) or not name:
+        return None
+    version = component.get("version")
+    return Subject(name=name, version=version if isinstance(version, str) and version else None)

@@ -14,7 +14,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from sbomdiff.diff import Diff, diff_sboms
-from sbomdiff.model import Component, load_sbom
+from sbomdiff.model import Component, Sbom, load_sbom
 from sbomdiff.policy import (
     LicenceChanges,
     MaxAdded,
@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     if args.format == "json":
-        print(json.dumps(_json_report(diff, violations), indent=2))
+        print(json.dumps(_json_report(diff, violations, before, after), indent=2))
     else:
         print(diff.summary())
         for component in diff.added:
@@ -102,6 +102,14 @@ def main(argv: list[str] | None = None) -> int:
             print(str(licence_change))
         if args.sarif is not None:
             print(f"wrote {args.sarif}")
+    if before.subject is not None and after.subject is not None:
+        if before.subject.name != after.subject.name:
+            print(
+                f"WARNING the documents describe different things: {before.subject} and {after.subject}",
+                file=sys.stderr,
+            )
+        elif args.format != "json":
+            print(f"subject   {before.subject} -> {after.subject}")
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
     return 1 if violations else 0
@@ -116,9 +124,15 @@ def _component_json(component: Component) -> dict[str, object]:
     }
 
 
-def _json_report(diff: Diff, violations: list[Violation]) -> dict[str, object]:
+def _json_report(
+    diff: Diff, violations: list[Violation], before: Sbom | None = None, after: Sbom | None = None
+) -> dict[str, object]:
     return {
         "schema_version": 2,
+        "subject": {
+            "before": None if before is None or before.subject is None else str(before.subject),
+            "after": None if after is None or after.subject is None else str(after.subject),
+        },
         "summary": {
             "added": len(diff.added),
             "removed": len(diff.removed),

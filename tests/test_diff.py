@@ -179,3 +179,31 @@ def test_a_licence_appearing_on_a_new_component_is_an_addition_not_a_licence_cha
     diff = diff_sboms(parse_sbom(_document()), parse_sbom(_document(_package("new", "1.0.0", "MIT"))))
     assert [component.name for component in diff.added] == ["new"]
     assert diff.licence_changed == []
+
+
+def _with_subject(name, version, *components):
+    document = _document(*components)
+    document["metadata"] = {"component": {"name": name, "version": version, "type": "application"}}
+    return document
+
+
+def test_the_document_s_own_component_is_read_when_it_is_named():
+    sbom = parse_sbom(_with_subject("shop", "1.4.0", _package("requests", "2.32.3", "MIT")))
+    assert sbom.subject is not None
+    assert (sbom.subject.name, sbom.subject.version) == ("shop", "1.4.0")
+    assert str(sbom.subject) == "shop 1.4.0"
+
+
+def test_absent_or_nameless_metadata_is_not_an_error():
+    assert parse_sbom(_document()).subject is None
+    assert parse_sbom({"specVersion": "1.5", "components": [], "metadata": {}}).subject is None
+    assert (
+        parse_sbom({"specVersion": "1.5", "components": [], "metadata": {"component": {"version": "1"}}}).subject
+        is None
+    )
+    assert (
+        parse_sbom(
+            {"specVersion": "1.5", "components": [], "metadata": {"component": {"name": "shop"}}}
+        ).subject.version
+        is None
+    )

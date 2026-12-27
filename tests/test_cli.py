@@ -104,3 +104,53 @@ def test_json_mode_is_machine_readable_even_when_sarif_and_policy_failure_coexis
     assert [row["ordering"] for row in report["changed"]] == ["upgrade", "upgrade"]
     assert report["violations"] == [{"rule": "no-removals", "detail": "pyyaml"}]
     assert json.loads(sarif.read_text(encoding="utf-8"))["version"] == "2.1.0"
+
+
+def _document_with_subject(name, version):
+    return {
+        "specVersion": "1.5",
+        "metadata": {"component": {"name": name, "version": version, "type": "application"}},
+        "components": [{"name": "a", "version": "1.0.0", "purl": "pkg:pypi/a@1.0.0"}],
+    }
+
+
+def test_the_subject_line_names_what_each_document_describes(tmp_path, capsys):
+    import json
+
+    from sbomdiff.__main__ import main
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    before.write_text(json.dumps(_document_with_subject("shop", "1.2.0")), encoding="utf-8")
+    after.write_text(json.dumps(_document_with_subject("shop", "1.3.0")), encoding="utf-8")
+    assert main([str(before), str(after)]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "subject   shop 1.2.0 -> shop 1.3.0"
+
+
+def test_two_documents_about_different_things_are_flagged(tmp_path, capsys):
+    import json
+
+    from sbomdiff.__main__ import main
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    before.write_text(json.dumps(_document_with_subject("shop", "1.2.0")), encoding="utf-8")
+    after.write_text(json.dumps(_document_with_subject("billing", "1.2.0")), encoding="utf-8")
+    assert main([str(before), str(after)]) == 0
+    captured = capsys.readouterr()
+    assert "WARNING the documents describe different things: shop 1.2.0 and billing 1.2.0" in captured.err
+    assert not any(line.startswith("subject") for line in captured.out.splitlines())
+
+
+def test_the_json_report_carries_the_subjects(tmp_path, capsys):
+    import json
+
+    from sbomdiff.__main__ import main
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    before.write_text(json.dumps(_document_with_subject("shop", "1.2.0")), encoding="utf-8")
+    after.write_text(json.dumps(_document_with_subject("shop", "1.3.0")), encoding="utf-8")
+    assert main([str(before), str(after), "--format", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["subject"] == {"before": "shop 1.2.0", "after": "shop 1.3.0"}

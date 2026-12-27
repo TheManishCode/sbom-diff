@@ -53,6 +53,11 @@ they do not detect licence changes on components already present.
 Pass `--fail-on-licence-change` to make a licence change fail the build. It is off by default, because a project that
 relabels a licence on purpose would otherwise fail every build until it edits its policy.
 
+A document can name the component it describes (`metadata.component`). When both documents name one, the text output
+ends with `subject   shop 1.2.0 -> shop 1.3.0`, the JSON report carries both under `subject`, and two documents that
+describe different things produce a warning on stderr, because diffing the wrong two SBOMs otherwise reads as a clean
+result. Documents that leave the metadata out are still diffed.
+
 A licence can change without the version moving: a republished artifact, a corrected manifest, or a project that
 relicensed between two builds of the same release. Those show up as `licence` lines and in the JSON `licence_changed`
 records, for components present in both documents, whether or not the version also changed. Reordering the same
