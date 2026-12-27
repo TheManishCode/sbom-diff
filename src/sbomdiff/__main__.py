@@ -81,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"removed   {component.name} {component.version}")
         for change in diff.changed:
             print(str(change))
+        for licence_change in diff.licence_changed:
+            print(str(licence_change))
         if args.sarif is not None:
             print(f"wrote {args.sarif}")
     for violation in violations:
@@ -99,13 +101,14 @@ def _component_json(component: Component) -> dict[str, object]:
 
 def _json_report(diff: Diff, violations: list[Violation]) -> dict[str, object]:
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "summary": {
             "added": len(diff.added),
             "removed": len(diff.removed),
             "changed": len(diff.changed),
             "downgraded": len(diff.downgrades),
             "unordered": len(diff.unorderable),
+            "licence_changed": len(diff.licence_changed),
         },
         "added": [_component_json(component) for component in diff.added],
         "removed": [_component_json(component) for component in diff.removed],
@@ -118,6 +121,18 @@ def _json_report(diff: Diff, violations: list[Violation]) -> dict[str, object]:
                 "ordering": "unordered" if change.ordering == "unknown" else change.ordering,
             }
             for change in diff.changed
+        ],
+        "licence_changed": [
+            {
+                "identity": change.purl,
+                "name": change.name,
+                "version": change.version,
+                "added": list(change.added),
+                "removed": list(change.removed),
+                "before": list(change.before),
+                "after": list(change.after),
+            }
+            for change in diff.licence_changed
         ],
         "violations": [{"rule": violation.rule, "detail": violation.detail} for violation in violations],
     }

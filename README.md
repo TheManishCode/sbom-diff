@@ -38,7 +38,7 @@ policy violation, and `2` for invalid inputs, a report that could not be written
 because `pyyaml` was removed.
 
 Use `--format json` to get one JSON document on stdout, even when policy checks fail with exit `1`. The document
-includes `schema_version: 1`, counts in `summary`, the `added`, `removed` and `changed` records, and rule IDs and details
+includes `schema_version: 2`, counts in `summary`, the `added`, `removed`, `changed` and `licence_changed` records, and rule IDs and details
 in `violations`. Diagnostics stay on stderr. JSON output and `--sarif` can be used together.
 
 The command writes `results.sarif` before returning a policy failure. It does not upload the file or create a pull
@@ -49,6 +49,11 @@ The default policy rejects downgrades, removals and new components carrying GPL-
 Repeat `--forbid-licence` to add licences to that list. With `--no-default-policy`, only the rules explicitly selected on
 the command line apply. Licence bans check each individually declared licence and SPDX expression on added components;
 they do not detect licence changes on components already present.
+
+A licence can change without the version moving: a republished artifact, a corrected manifest, or a project that
+relicensed between two builds of the same release. Those show up as `licence` lines and in the JSON `licence_changed`
+records, for components present in both documents, whether or not the version also changed. Reordering the same
+declarations is not a change. `schema_version` moved to `2` when these records were added.
 
 SPDX expressions are read as written: `AND` needs every term, so one banned term is a violation, while `OR` is a choice,
 so it is only a violation when every option is banned. `X WITH Y` is still X with an exception attached, so a ban on X

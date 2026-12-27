@@ -89,8 +89,16 @@ def test_json_mode_is_machine_readable_even_when_sarif_and_policy_failure_coexis
     )
     assert run.returncode == 1, run.stderr
     report = json.loads(run.stdout)
-    assert report["schema_version"] == 1
-    assert report["summary"] == {"added": 1, "removed": 1, "changed": 2, "downgraded": 0, "unordered": 0}
+    assert report["schema_version"] == 2
+    assert report["summary"] == {
+        "added": 1,
+        "removed": 1,
+        "changed": 2,
+        "downgraded": 0,
+        "unordered": 0,
+        "licence_changed": 0,
+    }
+    assert report["licence_changed"] == []
     assert [row["name"] for row in report["added"]] == ["cryptography"]
     assert [row["name"] for row in report["removed"]] == ["pyyaml"]
     assert [row["ordering"] for row in report["changed"]] == ["upgrade", "upgrade"]

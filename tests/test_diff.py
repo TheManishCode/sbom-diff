@@ -131,3 +131,51 @@ def test_pypi_components_use_pep440_precedence(old, new, ordering):
 
     diff = diff_sboms(sbom(old), sbom(new))
     assert [row.ordering for row in diff.changed] == [ordering]
+
+
+def _document(*components):
+    return {"specVersion": "1.5", "components": list(components)}
+
+
+def _package(name, version, *licences):
+    row = {"name": name, "version": version, "purl": f"pkg:pypi/{name}@{version}"}
+    if licences:
+        row["licenses"] = [{"license": {"id": licence}} for licence in licences]
+    return row
+
+
+def test_a_licence_change_at_the_same_version_is_reported():
+    diff = diff_sboms(
+        parse_sbom(_document(_package("requests", "2.32.3", "Apache-2.0"))),
+        parse_sbom(_document(_package("requests", "2.32.3", "Apache-2.0", "GPL-3.0-only"))),
+    )
+    assert diff.changed == []
+    assert [change.name for change in diff.licence_changed] == ["requests"]
+    change = diff.licence_changed[0]
+    assert (change.added, change.removed) == (("GPL-3.0-only",), ())
+    assert "1 licence changed" in diff.summary()
+
+
+def test_the_same_licences_in_another_order_are_not_a_change():
+    diff = diff_sboms(
+        parse_sbom(_document(_package("requests", "2.32.3", "Apache-2.0", "MIT"))),
+        parse_sbom(_document(_package("requests", "2.32.3", "MIT", "Apache-2.0"))),
+    )
+    assert diff.licence_changed == []
+    assert diff.is_empty
+
+
+def test_an_upgrade_that_also_relicenses_reports_both():
+    diff = diff_sboms(
+        parse_sbom(_document(_package("urllib3", "2.0.7", "MIT"))),
+        parse_sbom(_document(_package("urllib3", "2.2.1", "Apache-2.0"))),
+    )
+    assert [change.ordering for change in diff.changed] == ["upgrade"]
+    change = diff.licence_changed[0]
+    assert (change.added, change.removed, change.version) == (("Apache-2.0",), ("MIT",), "2.2.1")
+
+
+def test_a_licence_appearing_on_a_new_component_is_an_addition_not_a_licence_change():
+    diff = diff_sboms(parse_sbom(_document()), parse_sbom(_document(_package("new", "1.0.0", "MIT"))))
+    assert [component.name for component in diff.added] == ["new"]
+    assert diff.licence_changed == []
