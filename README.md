@@ -53,6 +53,12 @@ they do not detect licence changes on components already present.
 Pass `--fail-on-licence-change` to make a licence change fail the build. It is off by default, because a project that
 relabels a licence on purpose would otherwise fail every build until it edits its policy.
 
+A hash that changes under an unchanged version means the artifact was republished: the same name and version now names
+different bytes. Those are reported as `digest` lines, in the JSON `digest_changed` records with the full values, and as
+a warning on stderr, because it is the one change where "same version" is not reassurance. Digests are compared as
+upper-cased algorithm plus lower-cased value, sorted, so order and case are not changes; a document that declares no
+hashes is not reported as changed.
+
 A document can name the component it describes (`metadata.component`). When both documents name one, the text output
 ends with `subject   shop 1.2.0 -> shop 1.3.0`, the JSON report carries both under `subject`, and two documents that
 describe different things produce a warning on stderr, because diffing the wrong two SBOMs otherwise reads as a clean

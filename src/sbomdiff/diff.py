@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from sbomdiff.model import Component, Sbom
 from sbomdiff.versions import compare
 
-__all__ = ["Change", "Diff", "LicenceChange", "diff_sboms"]
+__all__ = ["Change", "Diff", "DigestChange", "LicenceChange", "diff_sboms"]
 
 
 @dataclass(frozen=True)
@@ -58,6 +58,36 @@ class LicenceChange:
         return f"licence   {self.name} {self.version} {before} -> {after}"
 
 
+@dataclass(frozen=True)
+class DigestChange:
+    """One component whose declared digests differ between the two documents.
+
+    A hash that changes under an unchanged version means the artifact was republished: the same name and version now
+    names different bytes. A version diff cannot see that, and it is the one change where "same version" is not
+    reassurance.
+    """
+
+    purl: str
+    name: str
+    version: str
+    before: tuple[str, ...]
+    after: tuple[str, ...]
+
+    def __str__(self) -> str:
+        return f"digest    {self.name} {self.version} {_short(self.before)} -> {_short(self.after)}"
+
+
+def _short(digests: tuple[str, ...]) -> str:
+    """Algorithm and the first sixteen hex characters: enough to see the change, not a wall of hex."""
+    return (
+        ", ".join(
+            digest if len(digest) <= 24 else f"{digest.split(':', 1)[0]}:{digest.split(':', 1)[1][:16]}…"
+            for digest in digests
+        )
+        or "none"
+    )
+
+
 @dataclass
 class Diff:
     """The whole comparison."""
@@ -66,10 +96,11 @@ class Diff:
     removed: list[Component] = field(default_factory=list)
     changed: list[Change] = field(default_factory=list)
     licence_changed: list[LicenceChange] = field(default_factory=list)
+    digest_changed: list[DigestChange] = field(default_factory=list)
 
     @property
     def is_empty(self) -> bool:
-        return not (self.added or self.removed or self.changed or self.licence_changed)
+        return not (self.added or self.removed or self.changed or self.licence_changed or self.digest_changed)
 
     @property
     def downgrades(self) -> list[Change]:
@@ -86,6 +117,8 @@ class Diff:
         )
         if self.licence_changed:
             text += f", {len(self.licence_changed)} licence changed"
+        if self.digest_changed:
+            text += f", {len(self.digest_changed)} digest changed"
         return text
 
 
@@ -107,6 +140,16 @@ def diff_sboms(before: Sbom, after: Sbom) -> Diff:
                     after=component.licences,
                 )
             )
+        if previous.digests and component.digests and previous.digests != component.digests:
+            diff.digest_changed.append(
+                DigestChange(
+                    purl=purl,
+                    name=component.name,
+                    version=component.version,
+                    before=previous.digests,
+                    after=component.digests,
+                )
+            )
         if previous.version != component.version:
             diff.changed.append(
                 Change(
@@ -124,4 +167,5 @@ def diff_sboms(before: Sbom, after: Sbom) -> Diff:
     diff.removed.sort(key=lambda item: item.purl)
     diff.changed.sort(key=lambda item: item.purl)
     diff.licence_changed.sort(key=lambda item: item.purl)
+    diff.digest_changed.sort(key=lambda item: item.purl)
     return diff

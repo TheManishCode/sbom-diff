@@ -28,6 +28,7 @@ class Component:
     version: str
     licence: str | None = None
     other_licences: tuple[str, ...] = ()
+    digests: tuple[str, ...] = ()
 
     @property
     def licences(self) -> tuple[str, ...]:
@@ -116,6 +117,7 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
             version=version,
             licence=licences[0] if licences else None,
             other_licences=licences[1:],
+            digests=_digests(raw),
         )
         if component.identity in indexed:
             previous = indexed[component.identity]
@@ -125,7 +127,13 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
                     "a bill of materials with two versions of one package cannot be diffed honestly"
                 )
             merged = tuple(dict.fromkeys(previous.licences + component.licences))
-            component = replace(previous, licence=merged[0] if merged else None, other_licences=merged[1:])
+            digests = tuple(dict.fromkeys(previous.digests + component.digests))
+            component = replace(
+                previous,
+                licence=merged[0] if merged else None,
+                other_licences=merged[1:],
+                digests=digests,
+            )
         indexed[component.identity] = component
     return Sbom(spec_version=spec_version, components=indexed, subject=_subject(document.get("metadata")))
 
@@ -184,3 +192,19 @@ def _subject(metadata: object) -> Subject | None:
         return None
     version = component.get("version")
     return Subject(name=name, version=version if isinstance(version, str) and version else None)
+
+
+def _digests(raw: dict[str, Any]) -> tuple[str, ...]:
+    """Every declared digest as ``ALGORITHM:hex``, upper-cased by algorithm and sorted so order is not a change."""
+    hashes = raw.get("hashes")
+    if not isinstance(hashes, list):
+        return ()
+    found: dict[str, None] = {}
+    for entry in hashes:
+        if not isinstance(entry, dict):
+            continue
+        algorithm = entry.get("alg")
+        content = entry.get("content")
+        if isinstance(algorithm, str) and algorithm and isinstance(content, str) and content:
+            found[f"{algorithm.upper()}:{content.lower()}"] = None
+    return tuple(sorted(found))

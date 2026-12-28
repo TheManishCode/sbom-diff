@@ -100,8 +100,16 @@ def main(argv: list[str] | None = None) -> int:
             print(str(change))
         for licence_change in diff.licence_changed:
             print(str(licence_change))
+        for digest_change in diff.digest_changed:
+            print(str(digest_change))
         if args.sarif is not None:
             print(f"wrote {args.sarif}")
+    for republished in diff.digest_changed:
+        print(
+            f"WARNING {republished.name} {republished.version} keeps its version but its digests changed: "
+            "the artifact was republished",
+            file=sys.stderr,
+        )
     if before.subject is not None and after.subject is not None:
         if before.subject.name != after.subject.name:
             print(
@@ -140,6 +148,7 @@ def _json_report(
             "downgraded": len(diff.downgrades),
             "unordered": len(diff.unorderable),
             "licence_changed": len(diff.licence_changed),
+            "digest_changed": len(diff.digest_changed),
         },
         "added": [_component_json(component) for component in diff.added],
         "removed": [_component_json(component) for component in diff.removed],
@@ -164,6 +173,16 @@ def _json_report(
                 "after": list(change.after),
             }
             for change in diff.licence_changed
+        ],
+        "digest_changed": [
+            {
+                "identity": change.purl,
+                "name": change.name,
+                "version": change.version,
+                "before": list(change.before),
+                "after": list(change.after),
+            }
+            for change in diff.digest_changed
         ],
         "violations": [{"rule": violation.rule, "detail": violation.detail} for violation in violations],
     }

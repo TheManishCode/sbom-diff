@@ -97,6 +97,7 @@ def test_json_mode_is_machine_readable_even_when_sarif_and_policy_failure_coexis
         "downgraded": 0,
         "unordered": 0,
         "licence_changed": 0,
+        "digest_changed": 0,
     }
     assert report["licence_changed"] == []
     assert [row["name"] for row in report["added"]] == ["cryptography"]
@@ -154,3 +155,32 @@ def test_the_json_report_carries_the_subjects(tmp_path, capsys):
     assert main([str(before), str(after), "--format", "json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["subject"] == {"before": "shop 1.2.0", "after": "shop 1.3.0"}
+
+
+def test_a_republished_artifact_gets_a_line_and_a_warning(tmp_path, capsys):
+    import json
+
+    from sbomdiff.__main__ import main
+
+    def document(digest):
+        return {
+            "specVersion": "1.5",
+            "components": [
+                {
+                    "name": "requests",
+                    "version": "2.32.3",
+                    "purl": "pkg:pypi/requests@2.32.3",
+                    "hashes": [{"alg": "SHA-256", "content": digest * 64}],
+                }
+            ],
+        }
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    before.write_text(json.dumps(document("a")), encoding="utf-8")
+    after.write_text(json.dumps(document("b")), encoding="utf-8")
+    assert main([str(before), str(after)]) == 0
+    captured = capsys.readouterr()
+    assert "1 digest changed" in captured.out
+    assert "digest    requests 2.32.3 SHA-256:aaaaaaaaaaaaaaaa… -> SHA-256:bbbbbbbbbbbbbbbb…" in captured.out
+    assert "keeps its version but its digests changed" in captured.err

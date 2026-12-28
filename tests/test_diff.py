@@ -207,3 +207,36 @@ def test_absent_or_nameless_metadata_is_not_an_error():
         ).subject.version
         is None
     )
+
+
+def _hashed(name, version, digest, licence="MIT"):
+    row = _package(name, version, licence)
+    row["hashes"] = [{"alg": "SHA-256", "content": digest}]
+    return row
+
+
+def test_a_republished_artifact_is_reported_at_the_same_version():
+    diff = diff_sboms(
+        parse_sbom(_document(_hashed("requests", "2.32.3", "a" * 64))),
+        parse_sbom(_document(_hashed("requests", "2.32.3", "b" * 64))),
+    )
+    assert diff.changed == []
+    assert [change.name for change in diff.digest_changed] == ["requests"]
+    assert diff.digest_changed[0].before == (f"SHA-256:{'a' * 64}",)
+    assert "1 digest changed" in diff.summary()
+
+
+def test_the_same_digests_in_another_order_or_case_are_not_a_change():
+    first = _hashed("requests", "2.32.3", "A" * 64)
+    first["hashes"].append({"alg": "SHA-1", "content": "c" * 40})
+    second = _hashed("requests", "2.32.3", "a" * 64)
+    second["hashes"] = [{"alg": "SHA-1", "content": "C" * 40}, {"alg": "SHA-256", "content": "a" * 64}]
+    assert diff_sboms(parse_sbom(_document(first)), parse_sbom(_document(second))).digest_changed == []
+
+
+def test_a_document_without_hashes_is_not_reported_as_changed():
+    diff = diff_sboms(
+        parse_sbom(_document(_package("requests", "2.32.3", "MIT"))),
+        parse_sbom(_document(_hashed("requests", "2.32.3", "a" * 64))),
+    )
+    assert diff.digest_changed == []
