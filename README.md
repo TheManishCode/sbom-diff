@@ -53,6 +53,9 @@ they do not detect licence changes on components already present.
 Pass `--fail-on-licence-change` to make a licence change fail the build. It is off by default, because a project that
 relabels a licence on purpose would otherwise fail every build until it edits its policy.
 
+Pass `--fail-on-republished` to make that a build failure. It is off by default, because many generators omit hashes
+or rebuild them per platform, and a gate that fails on that gets turned off rather than fixed.
+
 A hash that changes under an unchanged version means the artifact was republished: the same name and version now names
 different bytes. Those are reported as `digest` lines, in the JSON `digest_changed` records with the full values, and as
 a warning on stderr, because it is the one change where "same version" is not reassurance. Digests are compared as

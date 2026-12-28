@@ -5,7 +5,7 @@ from pathlib import Path
 from sbomdiff.__main__ import main
 from sbomdiff.diff import diff_sboms
 from sbomdiff.model import parse_sbom
-from sbomdiff.policy import LicenceChanges, MaxAdded, NoDowngrades, NoRemovals, Policy, default_policy
+from sbomdiff.policy import LicenceChanges, MaxAdded, NoDowngrades, NoRemovals, Policy, Republished, default_policy
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -267,3 +267,50 @@ def test_the_cli_fails_on_a_licence_change_only_with_the_flag(tmp_path, capsys):
     ]
     assert main([str(before), str(after), "--fail-on-licence-change"]) == 1
     assert capsys.readouterr().err.splitlines() == ["VIOLATION licence-changed: a 1.0.0: MIT -> GPL-3.0-only"]
+
+
+def test_a_republished_artifact_is_not_a_violation_unless_the_rule_is_asked_for():
+    before = {
+        "name": "a",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/a@1.0.0",
+        "hashes": [{"alg": "SHA-256", "content": "a" * 64}],
+    }
+    after = {
+        "name": "a",
+        "version": "1.0.0",
+        "purl": "pkg:pypi/a@1.0.0",
+        "hashes": [{"alg": "SHA-256", "content": "b" * 64}],
+    }
+    diff = _diff([before], [after])
+    assert default_policy().evaluate(diff) == []
+    assert [violation.detail for violation in Republished().check(diff)] == [
+        "a 1.0.0 keeps its version but its digests changed"
+    ]
+
+
+def test_the_cli_fails_on_a_republished_artifact_only_with_the_flag(tmp_path, capsys):
+    import json
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    for path, digest in ((before, "a"), (after, "b")):
+        path.write_text(
+            json.dumps(
+                _document(
+                    {
+                        "name": "a",
+                        "version": "1.0.0",
+                        "purl": "pkg:pypi/a@1.0.0",
+                        "hashes": [{"alg": "SHA-256", "content": digest * 64}],
+                    }
+                )
+            ),
+            encoding="utf-8",
+        )
+    assert main([str(before), str(after)]) == 0
+    capsys.readouterr()
+    assert main([str(before), str(after), "--fail-on-republished"]) == 1
+    complaints = capsys.readouterr().err.splitlines()
+    assert "VIOLATION republished: a 1.0.0 keeps its version but its digests changed" in complaints
+    assert any("the artifact was republished" in line for line in complaints)

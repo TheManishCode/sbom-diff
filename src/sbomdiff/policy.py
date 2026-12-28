@@ -16,7 +16,7 @@ from typing import Protocol
 from sbomdiff.diff import Change, Diff
 from sbomdiff.licences import forbidden_in
 
-__all__ = ["MAX_ADDED_DEFAULT", "LicenceChanges", "Policy", "Violation", "default_policy"]
+__all__ = ["MAX_ADDED_DEFAULT", "LicenceChanges", "Policy", "Republished", "Violation", "default_policy"]
 
 MAX_ADDED_DEFAULT = 50
 
@@ -112,6 +112,23 @@ class LicenceChanges:
             after = ", ".join(change.after) or "none"
             violations.append(Violation(self.name, f"{change.name} {change.version}: {before} -> {after}"))
         return violations
+
+
+@dataclass(frozen=True)
+class Republished:
+    """A build can insist that a dependency's bytes match its version, which is what a hash pin is for.
+
+    Opt-in, because a great many generators omit hashes or rebuild them per platform; a gate that fails on that would
+    be turned off rather than fixed.
+    """
+
+    name: str = "republished"
+
+    def check(self, diff: Diff) -> list[Violation]:
+        return [
+            Violation(self.name, f"{change.name} {change.version} keeps its version but its digests changed")
+            for change in diff.digest_changed
+        ]
 
 
 @dataclass(frozen=True)

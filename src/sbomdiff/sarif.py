@@ -76,5 +76,6 @@ def _describe(rule_id: str) -> str:
         "max-added": "More dependencies arrived than the policy allows.",
         "no-new-licences": "A newly added dependency carries a licence the policy forbids.",
         "licence-changed": "A dependency's declared licensing changed.",
+        "republished": "A dependency keeps its version but its declared digests changed.",
     }
     return descriptions.get(rule_id, rule_id)

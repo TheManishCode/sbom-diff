@@ -22,6 +22,7 @@ from sbomdiff.policy import (
     NoNewLicences,
     NoRemovals,
     Policy,
+    Republished,
     Rule,
     Violation,
     default_policy,
@@ -43,6 +44,11 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         help="fail if a newly added component carries this licence (repeatable)",
+    )
+    parser.add_argument(
+        "--fail-on-republished",
+        action="store_true",
+        help="fail if a component keeps its version but its declared digests changed",
     )
     parser.add_argument(
         "--fail-on-licence-change",
@@ -69,6 +75,8 @@ def main(argv: list[str] | None = None) -> int:
         rules.append(MaxAdded(limit=args.max_added))
     if args.fail_on_licence_change:
         rules.append(LicenceChanges())
+    if args.fail_on_republished:
+        rules.append(Republished())
     policy = Policy(rules=tuple(rules))
 
     try:
