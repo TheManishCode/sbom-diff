@@ -240,3 +240,66 @@ def test_a_document_without_hashes_is_not_reported_as_changed():
         parse_sbom(_document(_hashed("requests", "2.32.3", "a" * 64))),
     )
     assert diff.digest_changed == []
+
+
+def _graph(components: list[dict], dependencies: list[dict]) -> dict:
+    return {"specVersion": "1.5", "components": components, "dependencies": dependencies}
+
+
+_REQUESTS = {"name": "requests", "version": "2.31.0", "purl": "pkg:pypi/requests@2.31.0", "bom-ref": "requests"}
+_URLLIB3 = {"name": "urllib3", "version": "2.0.7", "purl": "pkg:pypi/urllib3@2.0.7", "bom-ref": "urllib3"}
+
+
+def test_an_edge_that_appears_is_reported_with_both_names():
+    before = parse_sbom(_graph([_REQUESTS, _URLLIB3], []))
+    after = parse_sbom(_graph([_REQUESTS, _URLLIB3], [{"ref": "requests", "dependsOn": ["urllib3"]}]))
+
+    diff = diff_sboms(before, after)
+
+    assert [str(change) for change in diff.dependency_added] == ["depends   requests -> urllib3 2.0.7"]
+    assert diff.dependency_removed == []
+    assert not diff.added and not diff.removed and not diff.changed
+    assert diff.summary() == "0 added, 0 removed, 0 changed (0 downgraded), 1 dependency added, 0 removed"
+
+
+def test_an_edge_that_disappears_is_reported_against_the_document_that_declared_it():
+    before = parse_sbom(_graph([_REQUESTS, _URLLIB3], [{"ref": "requests", "dependsOn": ["urllib3"]}]))
+    after = parse_sbom(_graph([_REQUESTS, _URLLIB3], []))
+
+    diff = diff_sboms(before, after)
+
+    assert [str(change) for change in diff.dependency_removed] == ["no longer requests -> urllib3 2.0.7"]
+    assert diff.dependency_added == []
+
+
+def test_an_edge_naming_something_the_inventory_does_not_list_is_dropped():
+    document = _graph([_REQUESTS, _URLLIB3], [{"ref": "the-application", "dependsOn": ["requests", "urllib3"]}])
+    assert diff_sboms(parse_sbom(document), parse_sbom(document)).is_empty
+    assert parse_sbom(document).edges == {}
+
+
+def test_edges_of_a_component_that_arrived_are_not_reported_again():
+    before = parse_sbom(_graph([_URLLIB3], []))
+    after = parse_sbom(_graph([_REQUESTS, _URLLIB3], [{"ref": "requests", "dependsOn": ["urllib3"]}]))
+
+    diff = diff_sboms(before, after)
+
+    assert [component.name for component in diff.added] == ["requests"]
+    assert diff.dependency_added == []
+
+
+def test_an_upgrade_that_keeps_its_edges_reports_no_edge_change():
+    before = parse_sbom(_graph([_REQUESTS, _URLLIB3], [{"ref": "requests", "dependsOn": ["urllib3"]}]))
+    upgraded = dict(_REQUESTS, version="2.32.3", purl="pkg:pypi/requests@2.32.3")
+    after = parse_sbom(_graph([upgraded, _URLLIB3], [{"ref": "requests", "dependsOn": ["urllib3"]}]))
+
+    diff = diff_sboms(before, after)
+
+    assert [change.ordering for change in diff.changed] == ["upgrade"]
+    assert diff.dependency_added == [] and diff.dependency_removed == []
+
+
+def test_one_bom_ref_on_two_components_is_refused():
+    clash = {"name": "urllib3", "version": "2.2.1", "purl": "pkg:pypi/urllib3@2.2.1", "bom-ref": "requests"}
+    with pytest.raises(ValueError, match="names two different components"):
+        parse_sbom(_graph([_REQUESTS, clash], []))

@@ -38,8 +38,8 @@ policy violation, and `2` for invalid inputs, a report that could not be written
 because `pyyaml` was removed.
 
 Use `--format json` to get one JSON document on stdout, even when policy checks fail with exit `1`. The document
-includes `schema_version: 2`, counts in `summary`, the `added`, `removed`, `changed` and `licence_changed` records, and rule IDs and details
-in `violations`. Diagnostics stay on stderr. JSON output and `--sarif` can be used together.
+includes `schema_version: 3`, counts in `summary`, the `added`, `removed`, `changed`, `licence_changed`, `digest_changed`,
+`dependency_added` and `dependency_removed` records, and rule IDs and details in `violations`. Diagnostics stay on stderr. JSON output and `--sarif` can be used together.
 
 The command writes `results.sarif` before returning a policy failure. It does not upload the file or create a pull
 request annotation. If you use code scanning, configure the upload separately and let it run even when the policy step
@@ -70,7 +70,8 @@ result. Documents that leave the metadata out are still diffed.
 A licence can change without the version moving: a republished artifact, a corrected manifest, or a project that
 relicensed between two builds of the same release. Those show up as `licence` lines and in the JSON `licence_changed`
 records, for components present in both documents, whether or not the version also changed. Reordering the same
-declarations is not a change. `schema_version` moved to `2` when these records were added.
+declarations is not a change. `schema_version` moved to `2` when these records were added, and to `3` when the
+dependency-edge records were.
 
 SPDX expressions are read as written: `AND` needs every term, so one banned term is a violation, while `OR` is a choice,
 so it is only a violation when every option is banned. `X WITH Y` is still X with an exception attached, so a ban on X
@@ -79,10 +80,34 @@ reading, not legal advice.
 
 ## Design notes
 
+### Who brought it in
+
+The inventory says a package is present. The dependency graph says which package pulled it in, and a component that keeps
+its version while gaining or losing a dependency is not the component that shipped. When a document carries a
+`dependencies` array, each entry's `ref` is resolved to a component through its `bom-ref`, and the resulting edges are
+compared for every component the two documents both list:
+
+```
+depends   requests -> urllib3 2.2.1
+no longer chardet -> urllib3 2.0.7
+```
+
+Edges are compared only for components present in both documents, because a package that arrived or left is already
+reported once with everything under it. An entry whose `ref` names something the inventory does not list is dropped
+rather than reported: generators commonly put the document's own root component there, and its dependency list is the
+inventory the diff already covers. A `bom-ref` claimed by two different components is an error, because the graph cannot
+be read from a document that does not say which component a ref means. Documents without a `dependencies` array are
+diffed as before, with no edge records. This compares declared edges, not resolved installations, and it does not follow
+transitive edges that neither document declares.
+
+Pass `--fail-on-dependency-change` to make an edge change fail the build. It is off by default, because a generator that
+resolves a different but equivalent graph between two builds would otherwise fail every build.
+
 **The diff keys on package identity, not on the purl.** A purl carries its version, so indexing a bill of materials by
 purl turns every upgrade into one package removed and another added. Identity strips only the version and retains
 qualifiers and subpaths as written; it does not canonicalize package URLs. The diff includes nested entries under the
-root `components` inventory. It does not resolve the separate dependency graph or compare the metadata component. That is the bug this repository found in itself: the
+root `components` inventory. It reads the separate dependency graph as declared edges, which is a different question from the inventory and is
+reported separately, and it does not compare the metadata component's own fields. That is the bug this repository found in itself: the
 first version reported two changed packages as four additions and removals, and the test that caught it is the one that
 asserts an upgrade and a downgrade are told apart.
 

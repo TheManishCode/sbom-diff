@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ class Component:
     licence: str | None = None
     other_licences: tuple[str, ...] = ()
     digests: tuple[str, ...] = ()
+    ref: str | None = None
 
     @property
     def licences(self) -> tuple[str, ...]:
@@ -70,11 +71,12 @@ class Subject:
 
 @dataclass(frozen=True)
 class Sbom:
-    """A parsed document: its spec version, what it describes, and the components it declares."""
+    """A parsed document: its spec version, what it describes, the components it declares, and how they depend."""
 
     spec_version: str
     components: dict[str, Component]
     subject: Subject | None = None
+    edges: dict[str, frozenset[str]] = field(default_factory=dict)
 
     def __len__(self) -> int:
         return len(self.components)
@@ -100,6 +102,7 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
     if not isinstance(components, list):
         raise ValueError(f"{source}: no components array")
     indexed: dict[str, Component] = {}
+    refs: dict[str, str] = {}
     for position, raw in _walk_components(components, source=source):
         purl = raw.get("purl")
         name = raw.get("name")
@@ -111,6 +114,7 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
         if not isinstance(purl, str) or not purl.startswith("pkg:"):
             raise ValueError(f"{source}: component {name} has no usable purl (got {purl!r})")
         licences = _licences(raw)
+        ref = raw.get("bom-ref")
         component = Component(
             purl=purl,
             name=name,
@@ -118,7 +122,15 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
             licence=licences[0] if licences else None,
             other_licences=licences[1:],
             digests=_digests(raw),
+            ref=ref if isinstance(ref, str) and ref else None,
         )
+        if component.ref is not None:
+            claimed = refs.setdefault(component.ref, component.identity)
+            if claimed != component.identity:
+                raise ValueError(
+                    f"{source}: bom-ref {component.ref!r} names two different components, so the dependency "
+                    "graph cannot be read from this document"
+                )
         if component.identity in indexed:
             previous = indexed[component.identity]
             if previous.version != version:
@@ -135,7 +147,12 @@ def parse_sbom(document: dict[str, Any], *, source: str = "document") -> Sbom:
                 digests=digests,
             )
         indexed[component.identity] = component
-    return Sbom(spec_version=spec_version, components=indexed, subject=_subject(document.get("metadata")))
+    return Sbom(
+        spec_version=spec_version,
+        components=indexed,
+        subject=_subject(document.get("metadata")),
+        edges=_edges(document.get("dependencies"), refs, source=source),
+    )
 
 
 def _walk_components(rows: list[object], *, source: str) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -153,6 +170,40 @@ def _walk_components(rows: list[object], *, source: str) -> Iterator[tuple[str, 
         if not isinstance(children, list):
             raise ValueError(f"{source}: {path} must be an array")
         pending.extend((f"{path}[{index}]", children[index]) for index in reversed(range(len(children))))
+
+
+def _edges(dependencies: object, refs: dict[str, str], *, source: str) -> dict[str, frozenset[str]]:
+    """Read the dependency graph as identity-to-identity edges, keeping only the parts the inventory can name.
+
+    A document may leave ``dependencies`` out, and a dependency entry may name something the inventory does not list -
+    usually the document's own root component, whose list is the inventory itself. Those entries are dropped rather
+    than reported, because the diff keys on inventory components and an edge to something unnamed cannot be shown to a
+    reviewer. Two entries for the same component are merged, so a document that lists one twice reads as one.
+    """
+    if dependencies is None:
+        return {}
+    if not isinstance(dependencies, list):
+        raise ValueError(f"{source}: dependencies must be an array")
+    edges: dict[str, set[str]] = {}
+    for position, entry in enumerate(dependencies):
+        if not isinstance(entry, dict):
+            raise ValueError(f"{source}: dependencies[{position}] is not an object")
+        ref = entry.get("ref")
+        if not isinstance(ref, str) or not ref:
+            raise ValueError(f"{source}: dependencies[{position}] has no ref")
+        depends_on = entry.get("dependsOn", [])
+        if not isinstance(depends_on, list):
+            raise ValueError(f"{source}: dependencies[{position}].dependsOn must be an array")
+        declaring = refs.get(ref)
+        if declaring is None:
+            continue
+        targets = edges.setdefault(declaring, set())
+        for target in depends_on:
+            if not isinstance(target, str) or not target:
+                raise ValueError(f"{source}: dependencies[{position}].dependsOn holds a value that is not a ref")
+            if target in refs:
+                targets.add(refs[target])
+    return {declaring: frozenset(targets) for declaring, targets in edges.items()}
 
 
 def _licences(raw: dict[str, Any]) -> tuple[str, ...]:

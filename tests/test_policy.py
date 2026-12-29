@@ -314,3 +314,26 @@ def test_the_cli_fails_on_a_republished_artifact_only_with_the_flag(tmp_path, ca
     complaints = capsys.readouterr().err.splitlines()
     assert "VIOLATION republished: a 1.0.0 keeps its version but its digests changed" in complaints
     assert any("the artifact was republished" in line for line in complaints)
+
+
+def test_a_dependency_edge_change_is_a_violation_only_when_the_rule_is_asked_for():
+    from sbomdiff.policy import DependencyChanges
+
+    components = [
+        {"name": "requests", "version": "2.31.0", "purl": "pkg:pypi/requests@2.31.0", "bom-ref": "requests"},
+        {"name": "urllib3", "version": "2.0.7", "purl": "pkg:pypi/urllib3@2.0.7", "bom-ref": "urllib3"},
+    ]
+    before = parse_sbom({"specVersion": "1.5", "components": components})
+    after = parse_sbom(
+        {
+            "specVersion": "1.5",
+            "components": components,
+            "dependencies": [{"ref": "requests", "dependsOn": ["urllib3"]}],
+        }
+    )
+    diff = diff_sboms(before, after)
+
+    assert default_policy().evaluate(diff) == []
+    violations = DependencyChanges().check(diff)
+    assert [violation.rule for violation in violations] == ["dependency-changed"]
+    assert violations[0].detail == "requests now depends on urllib3 2.0.7"

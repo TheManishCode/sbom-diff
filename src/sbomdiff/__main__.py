@@ -16,6 +16,7 @@ from tempfile import NamedTemporaryFile
 from sbomdiff.diff import Diff, diff_sboms
 from sbomdiff.model import Component, Sbom, load_sbom
 from sbomdiff.policy import (
+    DependencyChanges,
     LicenceChanges,
     MaxAdded,
     NoDowngrades,
@@ -55,6 +56,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="fail if a component's declared licensing changed, even at the same version",
     )
+    parser.add_argument(
+        "--fail-on-dependency-change",
+        action="store_true",
+        help="fail if a dependency edge appeared or disappeared for a component present in both documents",
+    )
     parser.add_argument("--no-default-policy", action="store_true", help="use only the flags given")
     parser.add_argument("--format", choices=("text", "json"), default="text", help="write text or JSON to stdout")
     parser.add_argument("--sarif", type=Path, default=None, help="write the violations as a SARIF document here")
@@ -77,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         rules.append(LicenceChanges())
     if args.fail_on_republished:
         rules.append(Republished())
+    if args.fail_on_dependency_change:
+        rules.append(DependencyChanges())
     policy = Policy(rules=tuple(rules))
 
     try:
@@ -110,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
             print(str(licence_change))
         for digest_change in diff.digest_changed:
             print(str(digest_change))
+        for dependency_change in (*diff.dependency_added, *diff.dependency_removed):
+            print(str(dependency_change))
         if args.sarif is not None:
             print(f"wrote {args.sarif}")
     for republished in diff.digest_changed:
@@ -144,7 +154,7 @@ def _json_report(
     diff: Diff, violations: list[Violation], before: Sbom | None = None, after: Sbom | None = None
 ) -> dict[str, object]:
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "subject": {
             "before": None if before is None or before.subject is None else str(before.subject),
             "after": None if after is None or after.subject is None else str(after.subject),
@@ -157,6 +167,8 @@ def _json_report(
             "unordered": len(diff.unorderable),
             "licence_changed": len(diff.licence_changed),
             "digest_changed": len(diff.digest_changed),
+            "dependency_added": len(diff.dependency_added),
+            "dependency_removed": len(diff.dependency_removed),
         },
         "added": [_component_json(component) for component in diff.added],
         "removed": [_component_json(component) for component in diff.removed],
@@ -191,6 +203,26 @@ def _json_report(
                 "after": list(change.after),
             }
             for change in diff.digest_changed
+        ],
+        "dependency_added": [
+            {
+                "source": change.source,
+                "source_name": change.source_name,
+                "target": change.target,
+                "target_name": change.target_name,
+                "target_version": change.target_version,
+            }
+            for change in diff.dependency_added
+        ],
+        "dependency_removed": [
+            {
+                "source": change.source,
+                "source_name": change.source_name,
+                "target": change.target,
+                "target_name": change.target_name,
+                "target_version": change.target_version,
+            }
+            for change in diff.dependency_removed
         ],
         "violations": [{"rule": violation.rule, "detail": violation.detail} for violation in violations],
     }

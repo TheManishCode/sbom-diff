@@ -89,7 +89,7 @@ def test_json_mode_is_machine_readable_even_when_sarif_and_policy_failure_coexis
     )
     assert run.returncode == 1, run.stderr
     report = json.loads(run.stdout)
-    assert report["schema_version"] == 2
+    assert report["schema_version"] == 3
     assert report["summary"] == {
         "added": 1,
         "removed": 1,
@@ -98,6 +98,8 @@ def test_json_mode_is_machine_readable_even_when_sarif_and_policy_failure_coexis
         "unordered": 0,
         "licence_changed": 0,
         "digest_changed": 0,
+        "dependency_added": 0,
+        "dependency_removed": 0,
     }
     assert report["licence_changed"] == []
     assert [row["name"] for row in report["added"]] == ["cryptography"]
@@ -184,3 +186,50 @@ def test_a_republished_artifact_gets_a_line_and_a_warning(tmp_path, capsys):
     assert "1 digest changed" in captured.out
     assert "digest    requests 2.32.3 SHA-256:aaaaaaaaaaaaaaaa… -> SHA-256:bbbbbbbbbbbbbbbb…" in captured.out
     assert "keeps its version but its digests changed" in captured.err
+
+
+def test_fail_on_dependency_change_turns_an_edge_into_a_build_failure(tmp_path):
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    components = [
+        {"name": "requests", "version": "2.31.0", "purl": "pkg:pypi/requests@2.31.0", "bom-ref": "requests"},
+        {"name": "urllib3", "version": "2.0.7", "purl": "pkg:pypi/urllib3@2.0.7", "bom-ref": "urllib3"},
+    ]
+    (tmp_path / "before.json").write_text(
+        json.dumps({"specVersion": "1.5", "components": components}), encoding="utf-8"
+    )
+    after = {
+        "specVersion": "1.5",
+        "components": components,
+        "dependencies": [{"ref": "requests", "dependsOn": ["urllib3"]}],
+    }
+    (tmp_path / "after.json").write_text(json.dumps(after), encoding="utf-8")
+
+    def run(*flags):
+        return subprocess.run(
+            [executable, "before.json", "after.json", *flags],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    reported = run()
+    assert reported.returncode == 0, reported.stderr
+    assert "depends   requests -> urllib3 2.0.7" in reported.stdout
+    assert "1 dependency added, 0 removed" in reported.stdout
+
+    failed = run("--fail-on-dependency-change")
+    assert failed.returncode == 1
+    assert "VIOLATION dependency-changed: requests now depends on urllib3 2.0.7" in failed.stderr
+
+    report = json.loads(run("--format", "json").stdout)
+    assert report["dependency_added"] == [
+        {
+            "source": "pkg:pypi/requests",
+            "source_name": "requests",
+            "target": "pkg:pypi/urllib3",
+            "target_name": "urllib3",
+            "target_version": "2.0.7",
+        }
+    ]

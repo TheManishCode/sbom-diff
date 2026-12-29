@@ -16,7 +16,15 @@ from typing import Protocol
 from sbomdiff.diff import Change, Diff
 from sbomdiff.licences import forbidden_in
 
-__all__ = ["MAX_ADDED_DEFAULT", "LicenceChanges", "Policy", "Republished", "Violation", "default_policy"]
+__all__ = [
+    "MAX_ADDED_DEFAULT",
+    "DependencyChanges",
+    "LicenceChanges",
+    "Policy",
+    "Republished",
+    "Violation",
+    "default_policy",
+]
 
 MAX_ADDED_DEFAULT = 50
 
@@ -129,6 +137,31 @@ class Republished:
             Violation(self.name, f"{change.name} {change.version} keeps its version but its digests changed")
             for change in diff.digest_changed
         ]
+
+
+@dataclass(frozen=True)
+class DependencyChanges:
+    """A component that keeps its version while its dependency edges move is not the component that shipped.
+
+    Opt-in, like the other change-without-a-version rule: a generator that resolves a different but equivalent graph
+    between two builds would otherwise fail every build until someone turned the gate off.
+    """
+
+    name: str = "dependency-changed"
+
+    def check(self, diff: Diff) -> list[Violation]:
+        violations = [
+            Violation(self.name, f"{change.source_name} now depends on {change.target_name} {change.target_version}")
+            for change in diff.dependency_added
+        ]
+        violations.extend(
+            Violation(
+                self.name,
+                f"{change.source_name} no longer depends on {change.target_name} {change.target_version}",
+            )
+            for change in diff.dependency_removed
+        )
+        return violations
 
 
 @dataclass(frozen=True)
