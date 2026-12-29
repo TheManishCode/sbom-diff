@@ -285,3 +285,22 @@ def test_an_allowance_file_suppresses_the_named_change_and_the_report_still_show
 
     markdown = run("--allowances", "allowances.txt", "--format", "markdown").stdout
     assert "### Allowed by the allowance file" in markdown
+
+
+def test_an_empty_forbidden_licence_is_refused_instead_of_banning_nothing(tmp_path):
+    """An empty value is what a shell gives you when the variable behind it was not set. Accepting it builds a policy
+    that looks configured and bans nothing, which is worse than failing to start."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--forbid-licence", "   "],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 2, run.stdout
+    assert "--forbid-licence" in run.stderr
