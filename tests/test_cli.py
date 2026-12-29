@@ -304,3 +304,21 @@ def test_an_empty_forbidden_licence_is_refused_instead_of_banning_nothing(tmp_pa
     )
     assert run.returncode == 2, run.stdout
     assert "--forbid-licence" in run.stderr
+
+
+def test_a_negative_max_added_is_refused_rather_than_reported_as_a_limit(tmp_path):
+    """`--max-added -1` can only be a mistake, and reporting "1 added, limit is -1" as a policy violation hides it."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--max-added", "-1"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 2, run.stdout
+    assert "--max-added" in run.stderr
