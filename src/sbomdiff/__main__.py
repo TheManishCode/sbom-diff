@@ -79,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.max_added is not None and args.max_added < 0:
+        print("sbom-diff: --max-added cannot be negative; omit it to leave additions unlimited", file=sys.stderr)
+        return 2
     if any(not name.strip() for name in args.forbid_licence):
         print(
             "sbom-diff: --forbid-licence needs a licence name; an empty value would build a policy that bans nothing",
