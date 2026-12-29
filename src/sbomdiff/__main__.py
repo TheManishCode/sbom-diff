@@ -79,6 +79,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if any(not name.strip() for name in args.forbid_licence):
+        print(
+            "sbom-diff: --forbid-licence needs a licence name; an empty value would build a policy that bans nothing",
+            file=sys.stderr,
+        )
+        return 2
     forbidden = tuple(args.forbid_licence)
     rules: list[Rule] = []
     if args.no_default_policy:
