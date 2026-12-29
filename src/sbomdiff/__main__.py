@@ -170,6 +170,14 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif args.format != "json":
             print(f"subject   {before.subject} -> {after.subject}")
+    elif before.subject is not None or after.subject is not None:
+        named = before.subject if before.subject is not None else after.subject
+        side = "before" if before.subject is not None else "after"
+        print(
+            f"WARNING only the {side} document names the component it describes ({named}), so the two may not be the "
+            "pair you meant to compare",
+            file=sys.stderr,
+        )
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
     return 1 if violations else 0

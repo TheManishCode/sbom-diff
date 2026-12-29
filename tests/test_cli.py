@@ -331,7 +331,8 @@ def test_a_document_that_names_its_subject_is_not_diffed_silently_against_one_th
     assert executable is not None, "install the project before running its CLI tests"
     before = json.loads((FIXTURES / "before.json").read_text(encoding="utf-8"))
     after = json.loads((FIXTURES / "after.json").read_text(encoding="utf-8"))
-    after.pop("metadata", None)
+    # the fixtures carry no metadata at all, so the subject is put on one side only
+    after["metadata"] = {"component": {"name": "shop", "version": "1.3.0"}}
     (tmp_path / "before.json").write_text(json.dumps(before), encoding="utf-8")
     (tmp_path / "after.json").write_text(json.dumps(after), encoding="utf-8")
 
