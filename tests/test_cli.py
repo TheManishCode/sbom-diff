@@ -322,3 +322,20 @@ def test_a_negative_max_added_is_refused_rather_than_reported_as_a_limit(tmp_pat
     )
     assert run.returncode == 2, run.stdout
     assert "--max-added" in run.stderr
+
+
+def test_a_document_that_names_its_subject_is_not_diffed_silently_against_one_that_does_not(tmp_path):
+    """Half a subject is still a warning: a document that names what it describes next to one that does not may be the
+    wrong pair, and a clean result reads as reassurance."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    before = json.loads((FIXTURES / "before.json").read_text(encoding="utf-8"))
+    after = json.loads((FIXTURES / "after.json").read_text(encoding="utf-8"))
+    after.pop("metadata", None)
+    (tmp_path / "before.json").write_text(json.dumps(before), encoding="utf-8")
+    (tmp_path / "after.json").write_text(json.dumps(after), encoding="utf-8")
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json"], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert "WARNING" in run.stderr and "names" in run.stderr, run.stderr
