@@ -253,3 +253,35 @@ def test_markdown_format_renders_a_review_comment(tmp_path):
     assert "| upgrade | `requests` | `2.31.0` | `2.32.3` |" in run.stdout
     assert "### Violations" in run.stdout
     assert "- `no-removals`: pyyaml" in run.stdout
+
+
+def test_an_allowance_file_suppresses_the_named_change_and_the_report_still_shows_it(tmp_path):
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text(
+        "remove pkg:pypi/pyyaml  # replaced by a vendored copy, approved 12 Dec\n", encoding="utf-8"
+    )
+
+    def run(*flags):
+        return subprocess.run(
+            [executable, "before.json", "after.json", *flags], cwd=tmp_path, capture_output=True, text=True, check=False
+        )
+
+    without = run()
+    assert without.returncode == 1 and "VIOLATION no-removals: pyyaml" in without.stderr
+
+    with_allowance = run("--allowances", "allowances.txt")
+    assert with_allowance.returncode == 0, with_allowance.stderr
+    assert "VIOLATION" not in with_allowance.stderr
+    assert "allowed   remove pkg:pypi/pyyaml (replaced by a vendored copy, approved 12 Dec)" in with_allowance.stdout
+
+    report = json.loads(run("--allowances", "allowances.txt", "--format", "json").stdout)
+    assert report["allowed"] == [
+        {"kind": "remove", "identity": "pkg:pypi/pyyaml", "reason": "replaced by a vendored copy, approved 12 Dec"}
+    ]
+    assert report["violations"] == []
+
+    markdown = run("--allowances", "allowances.txt", "--format", "markdown").stdout
+    assert "### Allowed by the allowance file" in markdown

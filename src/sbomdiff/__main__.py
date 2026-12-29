@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from sbomdiff.allowances import Allowance, apply_allowances, load_allowances
 from sbomdiff.diff import Diff, diff_sboms
 from sbomdiff.markdown import to_markdown
 from sbomdiff.model import Component, Sbom, load_sbom
@@ -70,6 +71,12 @@ def main(argv: list[str] | None = None) -> int:
         help="write text, JSON or Markdown (for a review comment) to stdout",
     )
     parser.add_argument("--sarif", type=Path, default=None, help="write the violations as a SARIF document here")
+    parser.add_argument(
+        "--allowances",
+        type=Path,
+        default=None,
+        help="a file naming changes a reviewer has already decided about, one 'kind identity [reason]' per line",
+    )
     args = parser.parse_args(argv)
 
     forbidden = tuple(args.forbid_licence)
@@ -101,6 +108,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     diff = diff_sboms(before, after)
+    allowed: list[Allowance] = []
+    if args.allowances is not None:
+        try:
+            allowances = load_allowances(args.allowances)
+        except ValueError as error:
+            print(f"cannot read the allowances: {error}", file=sys.stderr)
+            return 2
+        diff, allowed = apply_allowances(diff, allowances)
     violations = policy.evaluate(diff)
     if args.sarif is not None:
         document = to_sarif(diff, violations, sbom_uri=str(args.after))
@@ -111,9 +126,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     if args.format == "json":
-        print(json.dumps(_json_report(diff, violations, before, after), indent=2))
+        print(json.dumps(_json_report(diff, violations, before, after, allowed), indent=2))
     elif args.format == "markdown":
-        print(to_markdown(diff, violations, before, after))
+        print(to_markdown(diff, violations, before, after, allowed))
     else:
         print(diff.summary())
         for component in diff.added:
@@ -128,6 +143,8 @@ def main(argv: list[str] | None = None) -> int:
             print(str(digest_change))
         for dependency_change in (*diff.dependency_added, *diff.dependency_removed):
             print(str(dependency_change))
+        for allowance in allowed:
+            print(f"allowed   {allowance}")
         if args.sarif is not None:
             print(f"wrote {args.sarif}")
     for republished in diff.digest_changed:
@@ -159,7 +176,11 @@ def _component_json(component: Component) -> dict[str, object]:
 
 
 def _json_report(
-    diff: Diff, violations: list[Violation], before: Sbom | None = None, after: Sbom | None = None
+    diff: Diff,
+    violations: list[Violation],
+    before: Sbom | None = None,
+    after: Sbom | None = None,
+    allowed: list[Allowance] | None = None,
 ) -> dict[str, object]:
     return {
         "schema_version": 3,
@@ -231,6 +252,10 @@ def _json_report(
                 "target_version": change.target_version,
             }
             for change in diff.dependency_removed
+        ],
+        "allowed": [
+            {"kind": allowance.kind, "identity": allowance.identity, "reason": allowance.reason}
+            for allowance in allowed or []
         ],
         "violations": [{"rule": violation.rule, "detail": violation.detail} for violation in violations],
     }

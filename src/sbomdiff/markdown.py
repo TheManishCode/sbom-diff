@@ -10,6 +10,7 @@ before it reaches a table cell: a name holding a pipe or a newline would otherwi
 
 from __future__ import annotations
 
+from sbomdiff.allowances import Allowance
 from sbomdiff.diff import Diff
 from sbomdiff.model import Sbom
 from sbomdiff.policy import Violation
@@ -28,7 +29,13 @@ def _code(value: str) -> str:
     return f"`{_cell(value)}`"
 
 
-def to_markdown(diff: Diff, violations: list[Violation], before: Sbom | None = None, after: Sbom | None = None) -> str:
+def to_markdown(
+    diff: Diff,
+    violations: list[Violation],
+    before: Sbom | None = None,
+    after: Sbom | None = None,
+    allowed: list[Allowance] | None = None,
+) -> str:
     """Render a diff and its violations as Markdown, ending with a newline."""
     lines: list[str] = ["## SBOM diff", ""]
     if before is not None and after is not None and before.subject is not None and after.subject is not None:
@@ -70,6 +77,11 @@ def to_markdown(diff: Diff, violations: list[Violation], before: Sbom | None = N
             f"{_code(dropped.target_version)}"
         )
     if diff.licence_changed or diff.digest_changed or diff.dependency_added or diff.dependency_removed:
+        lines.append("")
+
+    if allowed:
+        lines.extend(["### Allowed by the allowance file", ""])
+        lines.extend(f"- {_cell(str(allowance))}" for allowance in allowed)
         lines.append("")
 
     if violations:

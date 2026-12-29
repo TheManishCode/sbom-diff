@@ -37,6 +37,21 @@ sbom-diff before.json after.json --sarif results.sarif
 policy violation, and `2` for invalid inputs, a report that could not be written, or command misuse. The fixture example above exits `1`
 because `pyyaml` was removed.
 
+`--allowances FILE` names changes a reviewer has already decided about, so a policy can stay strict and still pass a
+build it was right about. One entry per line, `kind identity [reason]`, where the kind is `add`, `remove`, `downgrade`,
+`change`, `licence`, `digest` or `dependency`, the identity is a purl without its version, and the reason is free text:
+
+```
+# approved by the security review on 12 Dec
+remove pkg:pypi/pyyaml   # replaced by a vendored copy
+```
+
+An allowance suppresses that one named change from the verdict and is printed in the report as `allowed   ...`, in the
+JSON `allowed` array and in the Markdown comment, so the exception is visible rather than silent. An allowance that
+matches nothing suppresses nothing and is not reported: a stale entry is a line to delete, not a claim that something
+happened. `downgrade` covers a version that moved backwards and `change` covers a change in any other direction, so
+allowing one does not allow the other.
+
 Use `--format markdown` to get the same diff as a review comment: a summary line, one table row per added, removed or
 changed component, the licence, digest and dependency changes as a list, and the violations that failed the build.
 Component names come out of the bill of materials, so they are escaped before they reach a table cell - a name holding a
