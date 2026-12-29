@@ -14,6 +14,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from sbomdiff.diff import Diff, diff_sboms
+from sbomdiff.markdown import to_markdown
 from sbomdiff.model import Component, Sbom, load_sbom
 from sbomdiff.policy import (
     DependencyChanges,
@@ -62,7 +63,12 @@ def main(argv: list[str] | None = None) -> int:
         help="fail if a dependency edge appeared or disappeared for a component present in both documents",
     )
     parser.add_argument("--no-default-policy", action="store_true", help="use only the flags given")
-    parser.add_argument("--format", choices=("text", "json"), default="text", help="write text or JSON to stdout")
+    parser.add_argument(
+        "--format",
+        choices=("text", "json", "markdown"),
+        default="text",
+        help="write text, JSON or Markdown (for a review comment) to stdout",
+    )
     parser.add_argument("--sarif", type=Path, default=None, help="write the violations as a SARIF document here")
     args = parser.parse_args(argv)
 
@@ -106,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.format == "json":
         print(json.dumps(_json_report(diff, violations, before, after), indent=2))
+    elif args.format == "markdown":
+        print(to_markdown(diff, violations, before, after))
     else:
         print(diff.summary())
         for component in diff.added:

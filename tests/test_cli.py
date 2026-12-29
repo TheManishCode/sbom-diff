@@ -233,3 +233,23 @@ def test_fail_on_dependency_change_turns_an_edge_into_a_build_failure(tmp_path):
             "target_version": "2.0.7",
         }
     ]
+
+
+def test_markdown_format_renders_a_review_comment(tmp_path):
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--format", "markdown"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1, run.stderr
+    assert run.stdout.startswith("## SBOM diff")
+    assert "| upgrade | `requests` | `2.31.0` | `2.32.3` |" in run.stdout
+    assert "### Violations" in run.stdout
+    assert "- `no-removals`: pyyaml" in run.stdout

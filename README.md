@@ -37,6 +37,11 @@ sbom-diff before.json after.json --sarif results.sarif
 policy violation, and `2` for invalid inputs, a report that could not be written, or command misuse. The fixture example above exits `1`
 because `pyyaml` was removed.
 
+Use `--format markdown` to get the same diff as a review comment: a summary line, one table row per added, removed or
+changed component, the licence, digest and dependency changes as a list, and the violations that failed the build.
+Component names come out of the bill of materials, so they are escaped before they reach a table cell - a name holding a
+pipe or a newline would otherwise break the table it sits in.
+
 Use `--format json` to get one JSON document on stdout, even when policy checks fail with exit `1`. The document
 includes `schema_version: 3`, counts in `summary`, the `added`, `removed`, `changed`, `licence_changed`, `digest_changed`,
 `dependency_added` and `dependency_removed` records, and rule IDs and details in `violations`. Diagnostics stay on stderr. JSON output and `--sarif` can be used together.
