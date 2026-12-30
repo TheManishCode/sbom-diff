@@ -35,12 +35,15 @@ def to_markdown(
     before: Sbom | None = None,
     after: Sbom | None = None,
     allowed: list[Allowance] | None = None,
+    allowances_file: str | None = None,
 ) -> str:
     """Render a diff and its violations as Markdown, ending with a newline."""
     lines: list[str] = ["## SBOM diff", ""]
     if before is not None and after is not None and before.subject is not None and after.subject is not None:
         lines.extend([f"Subject: {_code(str(before.subject))} to {_code(str(after.subject))}", ""])
     lines.extend([diff.summary(), ""])
+    if allowances_file is not None:
+        lines.extend([f"allowances: {_code(str(allowances_file))}", ""])
 
     if diff.is_empty:
         lines.extend(["No component, licence, digest or dependency change.", ""])

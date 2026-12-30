@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.format == "json":
         print(json.dumps(_json_report(diff, violations, before, after, allowed, args.allowances), indent=2))
     elif args.format == "markdown":
-        print(to_markdown(diff, violations, before, after, allowed))
+        print(to_markdown(diff, violations, before, after, allowed, args.allowances))
     else:
         print(diff.summary())
         for component in diff.added:

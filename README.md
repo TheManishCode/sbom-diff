@@ -48,8 +48,8 @@ remove pkg:pypi/pyyaml   # replaced by a vendored copy
 
 An allowance suppresses that one named change from the verdict and is printed in the report as `allowed   ...`, in the
 JSON `allowed` array and in the Markdown comment, so the exception is visible rather than silent. The JSON report also
-names the file it applied in `allowances_file` (null when none was given), because the artifact outlives the run and the
-file is the only record of why a violation is absent. An allowance that
+names the file it applied in `allowances_file` (null when none was given), and the Markdown comment carries the same line,
+because the artifact outlives the run and the file is the only record of why a violation is absent. An allowance that
 matches nothing suppresses nothing, and is reported on stderr as stale: it is a line to delete, and left silent it
 accumulates while nobody notices that the exception it was written for is gone. `downgrade` covers a version that moved backwards and `change` covers a change in any other direction, so
 allowing one does not allow the other.
