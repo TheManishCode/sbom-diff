@@ -403,3 +403,23 @@ def test_the_markdown_comment_names_the_allowance_file_it_applied(tmp_path):
     )
     assert run.returncode == 0, run.stderr
     assert "allowances: `allowances.txt`" in run.stdout
+
+
+def test_the_sarif_run_names_the_allowance_file_it_applied(tmp_path):
+    """Code scanning keeps the SARIF; if an allowance silenced a violation, the upload should say which file did it."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\n", encoding="utf-8")
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--sarif", "out.sarif", "--allowances", "allowances.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    document = json.loads((tmp_path / "out.sarif").read_text(encoding="utf-8"))
+    assert document["runs"][0]["properties"]["allowances"] == "allowances.txt"
