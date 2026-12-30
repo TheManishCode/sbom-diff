@@ -48,8 +48,8 @@ remove pkg:pypi/pyyaml   # replaced by a vendored copy
 
 An allowance suppresses that one named change from the verdict and is printed in the report as `allowed   ...`, in the
 JSON `allowed` array and in the Markdown comment, so the exception is visible rather than silent. An allowance that
-matches nothing suppresses nothing and is not reported: a stale entry is a line to delete, not a claim that something
-happened. `downgrade` covers a version that moved backwards and `change` covers a change in any other direction, so
+matches nothing suppresses nothing, and is reported on stderr as stale: it is a line to delete, and left silent it
+accumulates while nobody notices that the exception it was written for is gone. `downgrade` covers a version that moved backwards and `change` covers a change in any other direction, so
 allowing one does not allow the other.
 
 Use `--format markdown` to get the same diff as a review comment: a summary line, one table row per added, removed or

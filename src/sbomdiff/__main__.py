@@ -125,6 +125,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"cannot read the allowances: {error}", file=sys.stderr)
             return 2
         diff, allowed = apply_allowances(diff, allowances)
+        for entry in allowances.entries:
+            if entry not in allowed:
+                print(
+                    f"WARNING allowance matched nothing: {entry} - the change it was written for is gone, so the "
+                    "line can be deleted",
+                    file=sys.stderr,
+                )
     violations = policy.evaluate(diff)
     if args.sarif is not None:
         document = to_sarif(diff, violations, sbom_uri=str(args.after))
