@@ -384,3 +384,22 @@ def test_the_json_report_names_the_allowance_file_it_applied(tmp_path):
 
     assert report("--allowances", "allowances.txt")["allowances_file"] == "allowances.txt"
     assert report()["allowances_file"] is None
+
+
+def test_the_markdown_comment_names_the_allowance_file_it_applied(tmp_path):
+    """The comment is the artifact a reviewer keeps; without the file named in it, the allowances are invisible."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\n", encoding="utf-8")
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--format", "markdown", "--allowances", "allowances.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "allowances: `allowances.txt`" in run.stdout
