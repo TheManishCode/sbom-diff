@@ -53,7 +53,8 @@ def to_markdown(
     for component in diff.removed:
         rows.append(f"| removed | {_code(component.name)} | {_code(component.version)} | - |")
     for change in diff.changed:
-        rows.append(f"| {change.ordering} | {_code(change.name)} | {_code(change.before)} | {_code(change.after)} |")
+        direction = "unordered" if change.ordering == "unknown" else change.ordering
+        rows.append(f"| {direction} | {_code(change.name)} | {_code(change.before)} | {_code(change.after)} |")
     if rows:
         lines.extend(["| direction | component | before | after |", "| --- | --- | --- | --- |", *rows, ""])
 
