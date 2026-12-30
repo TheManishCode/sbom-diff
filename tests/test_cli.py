@@ -361,3 +361,26 @@ def test_an_allowance_that_matches_nothing_is_reported_as_stale(tmp_path):
     assert run.returncode == 0, run.stderr
     assert "WARNING" in run.stderr and "pkg:pypi/never-happened" in run.stderr
     assert "pkg:pypi/pyyaml" not in run.stderr  # the one that did cover a change is not stale
+
+
+def test_the_json_report_names_the_allowance_file_it_applied(tmp_path):
+    """A JSON artifact outlives the pipeline run; without the file named in it, nobody can tell why a violation is
+    absent."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\n", encoding="utf-8")
+
+    def report(*flags):
+        run = subprocess.run(
+            [executable, "before.json", "after.json", "--format", "json", *flags],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return json.loads(run.stdout)
+
+    assert report("--allowances", "allowances.txt")["allowances_file"] == "allowances.txt"
+    assert report()["allowances_file"] is None
