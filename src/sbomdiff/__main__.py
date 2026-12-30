@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     if args.format == "json":
-        print(json.dumps(_json_report(diff, violations, before, after, allowed), indent=2))
+        print(json.dumps(_json_report(diff, violations, before, after, allowed, args.allowances), indent=2))
     elif args.format == "markdown":
         print(to_markdown(diff, violations, before, after, allowed))
     else:
@@ -205,6 +205,7 @@ def _json_report(
     before: Sbom | None = None,
     after: Sbom | None = None,
     allowed: list[Allowance] | None = None,
+    allowances_file: Path | None = None,
 ) -> dict[str, object]:
     return {
         "schema_version": 3,
@@ -277,6 +278,7 @@ def _json_report(
             }
             for change in diff.dependency_removed
         ],
+        "allowances_file": None if allowances_file is None else str(allowances_file),
         "allowed": [
             {"kind": allowance.kind, "identity": allowance.identity, "reason": allowance.reason}
             for allowance in allowed or []
