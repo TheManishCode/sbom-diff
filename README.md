@@ -56,7 +56,8 @@ allowing one does not allow the other.
 
 Use `--format markdown` to get the same diff as a review comment: a summary line, one table row per added, removed or
 changed component, the licence, digest and dependency changes as a list, and the violations that failed the build.
-Component names come out of the bill of materials, so they are escaped before they reach a table cell - a name holding a
+A change whose versions have no ordering is called `unordered` in the table, the same word the JSON uses. Component
+names come out of the bill of materials, so they are escaped before they reach a table cell - a name holding a
 pipe or a newline would otherwise break the table it sits in.
 
 Use `--format json` to get one JSON document on stdout, even when policy checks fail with exit `1`. The document
