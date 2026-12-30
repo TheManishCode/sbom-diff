@@ -22,6 +22,7 @@ def to_sarif(
     *,
     tool_version: str = "0.1.0",
     sbom_uri: str = "sbom.json",
+    allowances_file: str | None = None,
 ) -> dict[str, Any]:
     """Build a SARIF 2.1.0 document from the violations a policy found."""
     rule_ids = sorted({violation.rule for violation in violations})
@@ -63,7 +64,10 @@ def to_sarif(
                     }
                 },
                 "results": results,
-                "properties": {"summary": diff.summary()},
+                "properties": {
+                    "summary": diff.summary(),
+                    "allowances": allowances_file,
+                },
             }
         ],
     }

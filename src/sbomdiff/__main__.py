@@ -134,7 +134,12 @@ def main(argv: list[str] | None = None) -> int:
                 )
     violations = policy.evaluate(diff)
     if args.sarif is not None:
-        document = to_sarif(diff, violations, sbom_uri=str(args.after))
+        document = to_sarif(
+            diff,
+            violations,
+            sbom_uri=str(args.after),
+            allowances_file=None if args.allowances is None else str(args.allowances),
+        )
         try:
             _write_report(args.sarif, json.dumps(document, indent=2) + "\n", (args.before, args.after))
         except OSError as error:
