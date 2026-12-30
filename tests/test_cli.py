@@ -340,3 +340,24 @@ def test_a_document_that_names_its_subject_is_not_diffed_silently_against_one_th
         [executable, "before.json", "after.json"], cwd=tmp_path, capture_output=True, text=True, check=False
     )
     assert "WARNING" in run.stderr and "names" in run.stderr, run.stderr
+
+
+def test_an_allowance_that_matches_nothing_is_reported_as_stale(tmp_path):
+    """An allowance that stopped matching is a line to delete; left silent, it accumulates and nobody notices the
+    exception it was written for is gone."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\nadd pkg:pypi/never-happened\n", encoding="utf-8")
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "allowances.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "WARNING" in run.stderr and "pkg:pypi/never-happened" in run.stderr
+    assert "pkg:pypi/pyyaml" not in run.stderr  # the one that did cover a change is not stale
