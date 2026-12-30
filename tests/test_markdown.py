@@ -48,3 +48,13 @@ def test_violations_are_listed_with_their_rule():
     text = to_markdown(diff, Policy(rules=(NoRemovals(),)).evaluate(diff))
     assert "### Violations" in text
     assert "- `no-removals`: pyyaml" in text
+
+
+def test_a_change_with_no_ordering_is_called_unordered_as_it_is_in_the_json():
+    """The text format prints `??` and the JSON says `unordered`; the comment said `unknown`, which is a third word for
+    the same thing and the only one a reader cannot look up."""
+    before = parse_sbom(_document({"name": "pkg", "version": "1.0.0+abc", "purl": "pkg:generic/pkg@1.0.0+abc"}))
+    after = parse_sbom(_document({"name": "pkg", "version": "1.0.0+def", "purl": "pkg:generic/pkg@1.0.0+def"}))
+    text = to_markdown(diff_sboms(before, after), [])
+    assert "| unordered | `pkg` |" in text
+    assert "unknown" not in text
