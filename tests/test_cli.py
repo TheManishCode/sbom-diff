@@ -529,3 +529,25 @@ def test_the_text_report_names_the_allowances_that_matched_nothing(tmp_path):
     assert len(stale_lines) == 1, run.stdout
     assert "never-happened" in stale_lines[0]
     assert "pyyaml" not in stale_lines[0]  # the one that covered a change is not stale
+
+
+def test_an_allowance_file_saved_with_a_byte_order_mark_is_read(tmp_path):
+    """Editors on Windows write a byte-order mark, and the first line of an allowance file is usually the comment that
+    says who approved it: with the mark in front, that comment parsed as an entry and the file was refused."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text(
+        "# approved by the security review\nremove pkg:pypi/pyyaml\n", encoding="utf-8-sig"
+    )
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "allowances.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "allowed   remove pkg:pypi/pyyaml" in run.stdout
