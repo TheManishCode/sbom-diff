@@ -487,3 +487,23 @@ def test_the_reports_name_the_allowances_that_matched_nothing(tmp_path):
     stale_line = next(line for line in markdown.splitlines() if line.startswith("stale allowances:"))
     assert "never-happened" in stale_line
     assert "pyyaml" not in stale_line  # the one that covered a change is not stale
+
+
+def test_the_sarif_run_records_the_allowances_that_matched_nothing(tmp_path):
+    """The SARIF document is what a code-scanning consumer keeps, and it carried the file name but not the lines that
+    stopped matching, so the exception nobody uses any more was invisible there."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\nadd pkg:pypi/never-happened\n", encoding="utf-8")
+
+    subprocess.run(
+        [executable, "before.json", "after.json", "--sarif", "out.sarif", "--allowances", "allowances.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    document = json.loads((tmp_path / "out.sarif").read_text(encoding="utf-8"))
+    assert document["runs"][0]["properties"]["stale_allowances"] == ["add pkg:pypi/never-happened"]
