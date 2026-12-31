@@ -62,7 +62,7 @@ names come out of the bill of materials, so they are escaped before they reach a
 pipe or a newline would otherwise break the table it sits in.
 
 Use `--format json` to get one JSON document on stdout, even when policy checks fail with exit `1`. The document
-includes `schema_version: 3`, counts in `summary`, the `added`, `removed`, `changed`, `licence_changed`, `digest_changed`,
+includes `schema_version: 4`, counts in `summary`, the `added`, `removed`, `changed`, `licence_changed`, `digest_changed`,
 `dependency_added` and `dependency_removed` records, and rule IDs and details in `violations`. Diagnostics stay on stderr. JSON output and `--sarif` can be used together.
 
 The command writes `results.sarif` before returning a policy failure. It does not upload the file or create a pull
@@ -96,8 +96,9 @@ result. Documents that leave the metadata out are still diffed.
 A licence can change without the version moving: a republished artifact, a corrected manifest, or a project that
 relicensed between two builds of the same release. Those show up as `licence` lines and in the JSON `licence_changed`
 records, for components present in both documents, whether or not the version also changed. Reordering the same
-declarations is not a change. `schema_version` moved to `2` when these records were added, and to `3` when the
-dependency-edge records were.
+declarations is not a change. `schema_version` moved to `2` when these records were added, to `3` when the
+dependency-edge records were, and to `4` when the `stale_allowances` records were: an allowance that matched nothing
+suppressed nothing, and the JSON and the comment now say so instead of leaving it on stderr alone.
 
 SPDX expressions are read as written: `AND` needs every term, so one banned term is a violation, while `OR` is a choice,
 so it is only a violation when every option is banned. `X WITH Y` is still X with an exception attached, so a ban on X

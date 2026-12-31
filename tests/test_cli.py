@@ -89,7 +89,7 @@ def test_json_mode_is_machine_readable_even_when_sarif_and_policy_failure_coexis
     )
     assert run.returncode == 1, run.stderr
     report = json.loads(run.stdout)
-    assert report["schema_version"] == 3
+    assert report["schema_version"] == 4
     assert report["summary"] == {
         "added": 1,
         "removed": 1,

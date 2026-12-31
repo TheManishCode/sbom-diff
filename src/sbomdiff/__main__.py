@@ -153,9 +153,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     if args.format == "json":
-        print(json.dumps(_json_report(diff, violations, before, after, allowed, args.allowances), indent=2))
+        print(json.dumps(_json_report(diff, violations, before, after, allowed, args.allowances, stale), indent=2))
     elif args.format == "markdown":
-        print(to_markdown(diff, violations, before, after, allowed, args.allowances))
+        print(to_markdown(diff, violations, before, after, allowed, args.allowances, stale))
     else:
         print(diff.summary())
         for component in diff.added:
@@ -217,9 +217,10 @@ def _json_report(
     after: Sbom | None = None,
     allowed: list[Allowance] | None = None,
     allowances_file: Path | None = None,
+    stale_allowances: list[Allowance] | None = None,
 ) -> dict[str, object]:
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "subject": {
             "before": None if before is None or before.subject is None else str(before.subject),
             "after": None if after is None or after.subject is None else str(after.subject),
@@ -293,6 +294,12 @@ def _json_report(
         "allowed": [
             {"kind": allowance.kind, "identity": allowance.identity, "reason": allowance.reason}
             for allowance in allowed or []
+        ],
+        # An allowance that matched nothing suppressed nothing: the artifact records it so a reader of the report, and
+        # not only a reader of stderr, can see the line that outlived its change.
+        "stale_allowances": [
+            {"kind": allowance.kind, "identity": allowance.identity, "reason": allowance.reason}
+            for allowance in stale_allowances or []
         ],
         "violations": [{"rule": violation.rule, "detail": violation.detail} for violation in violations],
     }
