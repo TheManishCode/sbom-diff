@@ -551,3 +551,25 @@ def test_an_allowance_file_saved_with_a_byte_order_mark_is_read(tmp_path):
     )
     assert run.returncode == 0, run.stderr
     assert "allowed   remove pkg:pypi/pyyaml" in run.stdout
+
+
+def test_an_allowance_written_twice_is_refused_with_both_lines(tmp_path):
+    """A copied line suppresses nothing extra and hides which of the two a reviewer meant to keep; the file is the
+    record of why a change was allowed, so a duplicate is a mistake worth naming."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text(
+        "remove pkg:pypi/pyyaml   # the first one\nremove pkg:pypi/pyyaml   # copied by accident\n", encoding="utf-8"
+    )
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "allowances.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 2, run.stdout
+    assert "line 2" in run.stderr and "line 1" in run.stderr
