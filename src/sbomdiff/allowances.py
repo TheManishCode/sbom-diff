@@ -58,6 +58,7 @@ def load_allowances(path: Path) -> Allowances:
     except OSError as error:
         raise ValueError(f"cannot read the allowances: {error}") from error
     entries: list[Allowance] = []
+    first_line: dict[tuple[str, str], int] = {}
     for number, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -73,6 +74,12 @@ def load_allowances(path: Path) -> Allowances:
                 f"{path}: line {number}: {identity!r} is not a package identity (a purl without a version)"
             )
         reason = parts[2].strip().lstrip("#").strip() if len(parts) > 2 else ""
+        if (kind, identity) in first_line:
+            # A copied line suppresses nothing extra and hides which of the two the reviewer meant to keep.
+            raise ValueError(
+                f"{path}: line {number}: {kind} {identity} is already allowed on line {first_line[(kind, identity)]}"
+            )
+        first_line[(kind, identity)] = number
         entries.append(Allowance(kind=kind, identity=identity, reason=reason))
     return Allowances(entries=tuple(entries))
 
