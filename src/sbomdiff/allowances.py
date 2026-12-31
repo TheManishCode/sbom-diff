@@ -52,7 +52,9 @@ def load_allowances(path: Path) -> Allowances:
     change is the reason the report prints.
     """
     try:
-        text = path.read_text(encoding="utf-8")
+        # utf-8-sig reads a file without a mark exactly as utf-8 does, and drops the mark an editor leaves in front of
+        # the first line - which is usually the comment saying who approved the exception.
+        text = path.read_text(encoding="utf-8-sig")
     except OSError as error:
         raise ValueError(f"cannot read the allowances: {error}") from error
     entries: list[Allowance] = []
