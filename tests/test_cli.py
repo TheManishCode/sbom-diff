@@ -453,3 +453,37 @@ def test_the_sarif_run_names_the_allowance_file_it_applied(tmp_path):
     assert run.returncode == 0, run.stderr
     document = json.loads((tmp_path / "out.sarif").read_text(encoding="utf-8"))
     assert document["runs"][0]["properties"]["allowances"] == "allowances.txt"
+
+
+def test_the_reports_name_the_allowances_that_matched_nothing(tmp_path):
+    """A stale allowance is a line to delete, and the warning for it goes to stderr. A review comment and a JSON
+    artifact outlive the run and carry no stderr, so a reader of either could not tell that the exception had outlived
+    the change it was written for."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\nadd pkg:pypi/never-happened\n", encoding="utf-8")
+
+    report = json.loads(
+        subprocess.run(
+            [executable, "before.json", "after.json", "--allowances", "allowances.txt", "--format", "json"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+    )
+    assert [entry["identity"] for entry in report["stale_allowances"]] == ["pkg:pypi/never-happened"]
+    assert [entry["identity"] for entry in report["allowed"]] == ["pkg:pypi/pyyaml"]
+
+    markdown = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "allowances.txt", "--format", "markdown"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    stale_line = next(line for line in markdown.splitlines() if line.startswith("stale allowances:"))
+    assert "never-happened" in stale_line
+    assert "pyyaml" not in stale_line  # the one that covered a change is not stale
