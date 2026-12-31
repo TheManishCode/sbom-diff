@@ -363,6 +363,36 @@ def test_an_allowance_that_matches_nothing_is_reported_as_stale(tmp_path):
     assert "pkg:pypi/pyyaml" not in run.stderr  # the one that did cover a change is not stale
 
 
+def test_a_stale_allowance_can_fail_the_run_when_the_pipeline_asks_it_to(tmp_path):
+    """The warning goes to a log nobody reads. A pipeline that keeps its allowances tight needs the line that stopped
+    matching to be a failure, or the exception sits there suppressing whatever it matches next."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\nadd pkg:pypi/never-happened\n", encoding="utf-8")
+
+    stale = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "allowances.txt", "--fail-on-stale-allowance"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert stale.returncode == 1, stale.stderr
+    assert "pkg:pypi/never-happened" in stale.stderr
+
+    (tmp_path / "tight.txt").write_text("remove pkg:pypi/pyyaml\n", encoding="utf-8")
+    tight = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "tight.txt", "--fail-on-stale-allowance"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert tight.returncode == 0, tight.stderr
+
+
 def test_the_json_report_names_the_allowance_file_it_applied(tmp_path):
     """A JSON artifact outlives the pipeline run; without the file named in it, nobody can tell why a violation is
     absent."""
