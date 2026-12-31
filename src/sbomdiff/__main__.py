@@ -145,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
             violations,
             sbom_uri=str(args.after),
             allowances_file=None if args.allowances is None else str(args.allowances),
+            stale_allowances=stale,
         )
         try:
             _write_report(args.sarif, json.dumps(document, indent=2) + "\n", (args.before, args.after))

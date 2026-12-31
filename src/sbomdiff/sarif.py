@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from sbomdiff.allowances import Allowance
 from sbomdiff.diff import Diff
 from sbomdiff.policy import Violation
 
@@ -23,6 +24,7 @@ def to_sarif(
     tool_version: str = "0.1.0",
     sbom_uri: str = "sbom.json",
     allowances_file: str | None = None,
+    stale_allowances: list[Allowance] | None = None,
 ) -> dict[str, Any]:
     """Build a SARIF 2.1.0 document from the violations a policy found."""
     rule_ids = sorted({violation.rule for violation in violations})
@@ -67,6 +69,9 @@ def to_sarif(
                 "properties": {
                     "summary": diff.summary(),
                     "allowances": allowances_file,
+                    # An allowance that matched nothing suppressed nothing: the run records it so a code-scanning
+                    # consumer sees the line that outlived its change, not only a reader of stderr.
+                    "stale_allowances": [str(entry) for entry in stale_allowances or []],
                 },
             }
         ],
