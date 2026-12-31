@@ -173,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
             print(str(dependency_change))
         for allowance in allowed:
             print(f"allowed   {allowance}")
+        for entry in stale:
+            # The warning for these goes to stderr; the report a person reads should name them too.
+            print(f"stale     {entry}")
         if args.sarif is not None:
             print(f"wrote {args.sarif}")
     for republished in diff.digest_changed:
