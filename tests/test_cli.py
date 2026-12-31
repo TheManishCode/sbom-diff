@@ -507,3 +507,25 @@ def test_the_sarif_run_records_the_allowances_that_matched_nothing(tmp_path):
     )
     document = json.loads((tmp_path / "out.sarif").read_text(encoding="utf-8"))
     assert document["runs"][0]["properties"]["stale_allowances"] == ["add pkg:pypi/never-happened"]
+
+
+def test_the_text_report_names_the_allowances_that_matched_nothing(tmp_path):
+    """The text report is the one a person reads in a terminal, and it listed the allowances that applied but not the
+    line that had stopped matching, which only ever reached stderr."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\nadd pkg:pypi/never-happened\n", encoding="utf-8")
+
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "allowances.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    stale_lines = [line for line in run.stdout.splitlines() if line.startswith("stale")]
+    assert len(stale_lines) == 1, run.stdout
+    assert "never-happened" in stale_lines[0]
+    assert "pyyaml" not in stale_lines[0]  # the one that covered a change is not stale
