@@ -51,7 +51,8 @@ JSON `allowed` array and in the Markdown comment, so the exception is visible ra
 names the file it applied in `allowances_file` (null when none was given), and the Markdown comment carries the same line,
 because the artifact outlives the run and the file is the only record of why a violation is absent. An allowance that
 matches nothing suppresses nothing, and is reported on stderr as stale: it is a line to delete, and left silent it
-accumulates while nobody notices that the exception it was written for is gone. `downgrade` covers a version that moved backwards and `change` covers a change in any other direction, so
+accumulates while nobody notices that the exception it was written for is gone. `--fail-on-stale-allowance` turns that
+warning into exit `1`, so a pipeline that keeps its allowances tight hears about the dead line instead of a log. `downgrade` covers a version that moved backwards and `change` covers a change in any other direction, so
 allowing one does not allow the other.
 
 Use `--format markdown` to get the same diff as a review comment: a summary line, one table row per added, removed or

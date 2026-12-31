@@ -77,6 +77,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="a file naming changes a reviewer has already decided about, one 'kind identity [reason]' per line",
     )
+    parser.add_argument(
+        "--fail-on-stale-allowance",
+        action="store_true",
+        help="fail if an allowance in that file matched nothing, so an exception that outlived its change is noticed",
+    )
     args = parser.parse_args(argv)
 
     if args.max_added is not None and args.max_added < 0:
@@ -118,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
 
     diff = diff_sboms(before, after)
     allowed: list[Allowance] = []
+    stale: list[Allowance] = []
     if args.allowances is not None:
         try:
             allowances = load_allowances(args.allowances)
@@ -125,13 +131,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"cannot read the allowances: {error}", file=sys.stderr)
             return 2
         diff, allowed = apply_allowances(diff, allowances)
-        for entry in allowances.entries:
-            if entry not in allowed:
-                print(
-                    f"WARNING allowance matched nothing: {entry} - the change it was written for is gone, so the "
-                    "line can be deleted",
-                    file=sys.stderr,
-                )
+        stale = [entry for entry in allowances.entries if entry not in allowed]
+        for entry in stale:
+            print(
+                f"WARNING allowance matched nothing: {entry} - the change it was written for is gone, so the "
+                "line can be deleted",
+                file=sys.stderr,
+            )
     violations = policy.evaluate(diff)
     if args.sarif is not None:
         document = to_sarif(
@@ -192,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     for violation in violations:
         print(f"VIOLATION {violation}", file=sys.stderr)
-    return 1 if violations else 0
+    return 1 if violations or (args.fail_on_stale_allowance and stale) else 0
 
 
 def _component_json(component: Component) -> dict[str, object]:
