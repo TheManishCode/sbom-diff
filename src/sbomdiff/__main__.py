@@ -154,7 +154,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     if args.format == "json":
-        print(json.dumps(_json_report(diff, violations, before, after, allowed, args.allowances, stale), indent=2))
+        report = _json_report(
+            diff, violations, before, after, allowed, args.allowances, stale, args.fail_on_stale_allowance
+        )
+        print(json.dumps(report, indent=2))
     elif args.format == "markdown":
         print(to_markdown(diff, violations, before, after, allowed, args.allowances, stale))
     else:
@@ -222,6 +225,7 @@ def _json_report(
     allowed: list[Allowance] | None = None,
     allowances_file: Path | None = None,
     stale_allowances: list[Allowance] | None = None,
+    fail_on_stale: bool = False,
 ) -> dict[str, object]:
     return {
         "schema_version": 4,
@@ -305,6 +309,7 @@ def _json_report(
             {"kind": allowance.kind, "identity": allowance.identity, "reason": allowance.reason}
             for allowance in stale_allowances or []
         ],
+        "failed_on_stale_allowance": bool(stale_allowances) and fail_on_stale,
         "violations": [{"rule": violation.rule, "detail": violation.detail} for violation in violations],
     }
 
