@@ -573,3 +573,41 @@ def test_an_allowance_written_twice_is_refused_with_both_lines(tmp_path):
     )
     assert run.returncode == 2, run.stdout
     assert "line 2" in run.stderr and "line 1" in run.stderr
+
+
+def test_the_json_says_when_a_stale_allowance_failed_the_run(tmp_path):
+    """The exit status is the interface, but a JSON consumer reading `violations: []` next to exit 1 has no way to tell
+    why the run failed."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    (tmp_path / "allowances.txt").write_text("remove pkg:pypi/pyyaml\nadd pkg:pypi/never-happened\n", encoding="utf-8")
+
+    run = subprocess.run(
+        [
+            executable,
+            "before.json",
+            "after.json",
+            "--allowances",
+            "allowances.txt",
+            "--fail-on-stale-allowance",
+            "--format",
+            "json",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1, run.stderr
+    assert json.loads(run.stdout)["failed_on_stale_allowance"] is True
+
+    plain = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "allowances.txt", "--format", "json"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert json.loads(plain.stdout)["failed_on_stale_allowance"] is False
