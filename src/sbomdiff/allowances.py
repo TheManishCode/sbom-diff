@@ -56,7 +56,8 @@ def load_allowances(path: Path) -> Allowances:
         # the first line - which is usually the comment saying who approved the exception.
         text = path.read_text(encoding="utf-8-sig")
     except OSError as error:
-        raise ValueError(f"cannot read the allowances: {error}") from error
+        # The command prefixes this message, so naming the file here once is all the line needs.
+        raise ValueError(str(error)) from error
     entries: list[Allowance] = []
     first_line: dict[tuple[str, str], int] = {}
     for number, raw in enumerate(text.splitlines(), start=1):
