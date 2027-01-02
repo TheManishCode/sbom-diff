@@ -611,3 +611,21 @@ def test_the_json_says_when_a_stale_allowance_failed_the_run(tmp_path):
         check=False,
     )
     assert json.loads(plain.stdout)["failed_on_stale_allowance"] is False
+
+
+def test_a_missing_allowances_file_is_named_once(tmp_path, capsys):
+    """Both the reader and the command prefixed the message, so the line read "cannot read the allowances: cannot read
+    the allowances: ..."."""
+    executable = shutil.which("sbom-diff", path=str(Path(sys.executable).parent))
+    assert executable is not None, "install the project before running its CLI tests"
+    for filename in ("before.json", "after.json"):
+        shutil.copyfile(FIXTURES / filename, tmp_path / filename)
+    run = subprocess.run(
+        [executable, "before.json", "after.json", "--allowances", "missing.txt"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 2, run.stderr
+    assert run.stderr.count("cannot read the allowances") == 1, run.stderr
